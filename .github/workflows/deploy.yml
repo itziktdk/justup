@@ -221,8 +221,8 @@ jobs:
           echo "::add-mask::$KEY"
           az containerapp show -g "$AZURE_RG" -n ca-justup-api \
             --query "{fqdn:properties.configuration.ingress.fqdn,provisioning:properties.provisioningState,running:properties.runningStatus}" -o json
-          az apim backend show -g "$AZURE_RG" --service-name apim-justup-prod -n justup-api-backend \
-            --query "{url:properties.url,protocol:properties.protocol}" -o json
+          az apim backend show -g "$AZURE_RG" --service-name apim-justup-prod --backend-id justup-api-backend \
+            --query "{url:properties.url,protocol:properties.protocol}" -o json || true
           for i in $(seq 1 18); do
             if curl -fsS "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY" >/dev/null 2>&1; then
               echo "Health OK after ${i} attempt(s)"
