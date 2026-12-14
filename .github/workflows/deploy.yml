@@ -127,6 +127,12 @@ jobs:
             --parameters infra/main.bicepparam \
             --parameters deployContainerApp=true deployApim=false deployBudget=false imageTag="${{ github.sha }}" \
             --name "justup-aca-${{ github.run_number }}"
+      - name: Refresh Azure login (OIDC token expires ~5 min)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: OpenAI RBAC for API managed identity
         run: bash infra/scripts/assign-openai-rbac.sh api
 
@@ -153,6 +159,12 @@ jobs:
             --parameters infra/main.bicepparam \
             --parameters deployContainerApp=false deployApim=true deployBudget=false imageTag="${{ github.sha }}" \
             --name "justup-apim-${{ github.run_number }}"
+      - name: Refresh Azure login (OIDC token expires ~5 min)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: OpenAI RBAC for APIM managed identity
         run: bash infra/scripts/assign-openai-rbac.sh apim
       - name: Register API Center spec
