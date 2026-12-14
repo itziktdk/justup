@@ -158,7 +158,7 @@ var apiBackendHost = deployContainerApp
   ? replace(containerApps!.outputs.internalFqdn, 'http://', '')
   : (deployApim ? existingApiApp!.properties.configuration.ingress.fqdn : 'localhost')
 
-var apiBackendForwardUrl = 'http://${apiBackendHost}'
+var apiBackendForwardUrl = 'https://${apiBackendHost}'
 
 module apim 'modules/apim.bicep' = if (deployApim) {
   name: 'apim'

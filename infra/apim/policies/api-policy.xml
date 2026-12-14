@@ -27,6 +27,7 @@
   </inbound>
   <backend>
     <base />
+    <disable-backend-certificate-validation>true</disable-backend-certificate-validation>
   </backend>
   <outbound>
     <base />
