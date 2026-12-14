@@ -19,7 +19,6 @@
       </expose-headers>
     </cors>
     <rate-limit calls="120" renewal-period="60" />
-    <quota calls="5000" renewal-period="86400" />
     <set-backend-service backend-id="justup-api-backend" />
     <rewrite-uri template="@(context.Request.OriginalUrl.Path.Replace(&quot;/api&quot;,&quot;&quot;))" copy-unmatched-params="true" />
   </inbound>
