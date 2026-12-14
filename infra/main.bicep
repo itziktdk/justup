@@ -29,7 +29,7 @@ param publisherEmail string = 'admin@justup.ai'
 
 param imageTag string = 'latest'
 
-param budgetStartDate string = '${substring(utcNow(), 0, 7)}-01T00:00:00Z'
+param budgetStartDate string = '2026-12-01T00:00:00Z'
 
 module monitoring 'modules/monitoring.bicep' = {
   name: 'monitoring'
@@ -177,7 +177,9 @@ module staticWeb 'modules/static-web.bicep' = {
   }
 }
 
-module budget 'modules/budget.bicep' = {
+param deployBudget bool = true
+
+module budget 'modules/budget.bicep' = if (deployBudget) {
   name: 'budget'
   params: {
     resourceGroupName: resourceGroup().name
