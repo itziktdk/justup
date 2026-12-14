@@ -6,7 +6,7 @@
     <set-header name="Authorization" exists-action="override">
       <value>@("Bearer " + (string)context.Variables["msi-token"])</value>
     </set-header>
-    <rate-limit calls="60" renewal-period="60" counter-key="@(context.Subscription.Id)" />
+    <rate-limit calls="60" renewal-period="60" />
     <set-variable name="deploymentName" value="__OPENAI_DEPLOYMENT__" />
     <rewrite-uri template="/deployments/__OPENAI_DEPLOYMENT__/chat/completions" copy-unmatched-params="true" />
     <set-header name="Host" exists-action="override">
