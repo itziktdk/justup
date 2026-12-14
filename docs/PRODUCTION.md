@@ -23,5 +23,17 @@ After deploy, see workflow summary and `PHASE1-STATUS.md`:
 ## CI/CD
 `.github/workflows/deploy.yml` — OIDC to Azure, Bicep what-if on PRs, deploy on `main` with `environment: production`.
 
+### OIDC subject (required once)
+GitHub may emit immutable repository subjects such as
+`repo:itziktdk@35420009/justup@1320097036:ref:refs/heads/main`. Entra federated credentials must include this
+format (in addition to `repo:itziktdk/justup:ref:refs/heads/main`). After `az login` with app-admin rights:
+
+```bash
+export AZURE_CLIENT_ID=<same as GitHub variable>
+bash infra/scripts/setup-github-oidc.sh
+```
+
+Then re-run **Deploy JustUp Production** on `main`.
+
 ## Tenant runtime
 Not in this release. API is designed so APIM can later front per-tenant AKS/OpenClaw backends.
