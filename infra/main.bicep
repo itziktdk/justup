@@ -64,9 +64,6 @@ module acr 'modules/acr.bicep' = {
     location: location
     prefix: prefix
     tags: tags
-    peSubnetId: network.outputs.peSubnetId
-    acrDnsZoneId: privateDns.outputs.acrDnsZoneId
-    acrDataDnsZoneId: privateDns.outputs.acrDataDnsZoneId
   }
 }
 

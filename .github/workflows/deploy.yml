@@ -115,8 +115,12 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Deploy container app (VNet + private ACR)
+      - name: Deploy container app (VNet + ACR pull)
         run: |
+          if az containerapp show -n ca-justup-api -g "$AZURE_RG" --query properties.provisioningState -o tsv 2>/dev/null | grep -qi failed; then
+            echo "Removing failed container app before redeploy"
+            az containerapp delete -n ca-justup-api -g "$AZURE_RG" -y
+          fi
           az deployment group create \
             --resource-group "$AZURE_RG" \
             --template-file infra/main.bicep \
