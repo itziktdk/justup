@@ -11,7 +11,7 @@ param openAiDeployment string
 param imageName string
 param imageTag string
 
-var caeName = 'cae-${prefix}-prod'
+var caeName = 'cae-${prefix}-prod-ext'
 var appName = 'ca-${prefix}-api'
 var apiIdentityName = 'id-${prefix}-api-acr'
 
@@ -27,7 +27,7 @@ resource cae 'Microsoft.App/managedEnvironments@2024-03-01' = {
   properties: {
     vnetConfiguration: {
       infrastructureSubnetId: caeSubnetId
-      internal: true
+      internal: false
     }
     appLogsConfiguration: {
       destination: 'log-analytics'
@@ -57,10 +57,17 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
     managedEnvironmentId: cae.id
     configuration: {
       ingress: {
-        external: false
+        external: true
         targetPort: 8080
         transport: 'http'
         allowInsecure: true
+        ipSecurityRestrictions: [
+          {
+            name: 'allow-vnet'
+            ipAddressRange: '10.0.0.0/16'
+            action: 'Allow'
+          }
+        ]
       }
       registries: [
         {

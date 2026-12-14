@@ -113,7 +113,7 @@ module containerApps 'modules/container-apps.bicep' = if (deployContainerApp) {
     location: location
     prefix: prefix
     tags: tags
-    caeSubnetId: network.outputs.caeSubnetId
+    caeSubnetId: network.outputs.caeExtSubnetId
     logAnalyticsId: monitoring.outputs.logAnalyticsId
     appInsightsConnectionString: monitoring.outputs.appInsightsConnectionString
     acrLoginServer: acr.outputs.loginServer
@@ -130,7 +130,7 @@ resource existingApiApp 'Microsoft.App/containerApps@2024-03-01' existing = if (
 }
 
 resource existingCae 'Microsoft.App/managedEnvironments@2024-03-01' existing = if (!deployContainerApp && deployApim) {
-  name: 'cae-${prefix}-prod'
+  name: 'cae-${prefix}-prod-ext'
 }
 
 var caeDefaultDomain = deployContainerApp
@@ -141,7 +141,7 @@ var caeStaticIp = deployContainerApp
   ? containerApps!.outputs.caeStaticIp
   : existingCae!.properties.staticIp
 
-module caeDns 'modules/cae-dns.bicep' = if (deployContainerApp || deployApim) {
+module caeDns 'modules/cae-dns.bicep' = if (false) {
   name: 'cae-dns'
   params: {
     vnetName: network.outputs.vnetName
@@ -149,9 +149,6 @@ module caeDns 'modules/cae-dns.bicep' = if (deployContainerApp || deployApim) {
     defaultDomain: caeDefaultDomain
     staticIp: caeStaticIp
   }
-  dependsOn: deployContainerApp ? [
-    containerApps
-  ] : []
 }
 
 var apiBackendHost = deployContainerApp
@@ -178,10 +175,8 @@ module apim 'modules/apim.bicep' = if (deployApim) {
   dependsOn: deployContainerApp ? [
     containerApps
     openAi
-    caeDns
   ] : [
     openAi
-    caeDns
   ]
 }
 

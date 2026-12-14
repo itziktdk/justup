@@ -81,6 +81,21 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' = {
           privateEndpointNetworkPolicies: 'Disabled'
         }
       }
+      {
+        name: 'snet-cae-ext'
+        properties: {
+          addressPrefix: '10.0.6.0/23'
+          delegations: [
+            {
+              name: 'Microsoft.App.environments'
+              properties: {
+                serviceName: 'Microsoft.App/environments'
+              }
+            }
+          ]
+          privateEndpointNetworkPolicies: 'Disabled'
+        }
+      }
     ]
   }
 }
@@ -90,3 +105,4 @@ output vnetName string = vnet.name
 output apimSubnetId string = vnet.properties.subnets[0].id
 output caeSubnetId string = vnet.properties.subnets[1].id
 output peSubnetId string = vnet.properties.subnets[2].id
+output caeExtSubnetId string = vnet.properties.subnets[3].id

@@ -126,9 +126,14 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Deploy container app (VNet + ACR pull)
         run: |
-          if az containerapp show -n ca-justup-api -g "$AZURE_RG" --query properties.provisioningState -o tsv 2>/dev/null | grep -qi failed; then
-            echo "Removing failed container app before redeploy"
-            az containerapp delete -n ca-justup-api -g "$AZURE_RG" -y
+          if az containerapp show -n ca-justup-api -g "$AZURE_RG" -o none 2>/dev/null; then
+            ENV_NAME=$(az containerapp show -n ca-justup-api -g "$AZURE_RG" --query properties.environmentId -o tsv | awk -F/ '{print $NF}')
+            PROV=$(az containerapp show -n ca-justup-api -g "$AZURE_RG" --query properties.provisioningState -o tsv)
+            if [ "$ENV_NAME" != "cae-justup-prod-ext" ] || echo "$PROV" | grep -qi failed; then
+              echo "Recreating container app (env=$ENV_NAME state=$PROV) on external CAE..."
+              az containerapp delete -n ca-justup-api -g "$AZURE_RG" -y
+              sleep 45
+            fi
           fi
           az deployment group create \
             --resource-group "$AZURE_RG" \
