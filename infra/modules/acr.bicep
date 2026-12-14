@@ -25,8 +25,8 @@ resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   }
 }
 
-resource pe 'Microsoft.Network/privateEndpoints@2024-01-01' = if (!empty(peSubnetId)) {
-  name: 'pe-${acr.name}'
+resource peRegistry 'Microsoft.Network/privateEndpoints@2024-01-01' = if (!empty(peSubnetId)) {
+  name: 'pe-${acr.name}-registry'
   location: location
   tags: tags
   properties: {
@@ -43,6 +43,34 @@ resource pe 'Microsoft.Network/privateEndpoints@2024-01-01' = if (!empty(peSubne
           ]
         }
       }
+    ]
+  }
+}
+
+resource peRegistryDns 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-01-01' = if (!empty(peSubnetId)) {
+  parent: peRegistry
+  name: 'default'
+  properties: {
+    privateDnsZoneConfigs: [
+      {
+        name: 'acr'
+        properties: {
+          privateDnsZoneId: acrDnsZoneId
+        }
+      }
+    ]
+  }
+}
+
+resource peData 'Microsoft.Network/privateEndpoints@2024-01-01' = if (!empty(peSubnetId)) {
+  name: 'pe-${acr.name}-data'
+  location: location
+  tags: tags
+  properties: {
+    subnet: {
+      id: peSubnetId
+    }
+    privateLinkServiceConnections: [
       {
         name: 'registry_data'
         properties: {
@@ -56,17 +84,11 @@ resource pe 'Microsoft.Network/privateEndpoints@2024-01-01' = if (!empty(peSubne
   }
 }
 
-resource peDns 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-01-01' = if (!empty(peSubnetId)) {
-  parent: pe
+resource peDataDns 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-01-01' = if (!empty(peSubnetId)) {
+  parent: peData
   name: 'default'
   properties: {
     privateDnsZoneConfigs: [
-      {
-        name: 'acr'
-        properties: {
-          privateDnsZoneId: acrDnsZoneId
-        }
-      }
       {
         name: 'acr-data'
         properties: {
