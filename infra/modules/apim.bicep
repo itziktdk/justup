@@ -11,6 +11,7 @@ param publisherEmail string
 
 var apimName = 'apim-${prefix}-prod'
 var openAiHost = replace(replace(openAiEndpoint, 'https://', ''), '/', '')
+var apiBackendHost = split(split(backendUrl, '://')[1], '/')[0]
 
 resource apim 'Microsoft.ApiManagement/service@2024-06-01-preview' = {
   name: apimName
@@ -112,7 +113,7 @@ resource apiPolicyJustup 'Microsoft.ApiManagement/service/apis/policies@2024-06-
   parent: apiJustup
   name: 'policy'
   properties: {
-    value: loadTextContent('../apim/policies/api-policy.xml')
+    value: replace(loadTextContent('../apim/policies/api-policy.xml'), '__API_BACKEND_HOST__', apiBackendHost)
   }
 }
 
