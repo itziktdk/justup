@@ -5,13 +5,13 @@ param apimGatewayUrl string
 
 var serviceName = 'apic-${prefix}-prod'
 
-resource apiCenter 'Microsoft.ApiCenter/services@2024-06-01' = {
+resource apiCenter 'Microsoft.ApiCenter/services@2024-03-01' = {
   name: serviceName
   location: location
   tags: tags
 }
 
-resource workspace 'Microsoft.ApiCenter/services/workspaces@2024-06-01' = {
+resource workspace 'Microsoft.ApiCenter/services/workspaces@2024-03-01' = {
   parent: apiCenter
   name: 'default'
   properties: {
