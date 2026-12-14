@@ -2,7 +2,7 @@
 
 ## Architecture
 - **Public entry:** Azure API Management (`Developer`, External VNet) in `rg-justup-prod` / `westeurope`
-- **API:** Azure Container Apps (internal ingress, consumption) + ACR Standard (policy blocks Basic)
+- **API:** Azure Container Apps (internal ingress, consumption) + ACR **Premium** (subscription policy rejects Basic/Standard; cost trade-off documented below)
 - **AI:** Azure OpenAI `gpt-4.1-mini` (typically `swedencentral`) via private endpoint; also exposed through APIM AI policies (`azure-openai-token-limit`, `azure-openai-emit-token-metric`, managed identity)
 - **Governance:** API Center (Free), OpenAPI in `openapi/`
 - **Secrets:** Key Vault (RBAC, private endpoint) — managed identities only
