@@ -53,7 +53,7 @@ resource backendApi 'Microsoft.ApiManagement/service/backends@2024-06-01-preview
   name: 'justup-api-backend'
   properties: {
     title: 'JustUp API Container App'
-    protocol: 'http'
+    protocol: 'https'
     url: backendUrl
     description: 'Internal Container Apps ingress'
   }

@@ -57,9 +57,9 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
     managedEnvironmentId: cae.id
     configuration: {
       ingress: {
-        external: false
+        external: true
         targetPort: 8080
-        transport: 'http'
+        transport: 'auto'
         allowInsecure: false
       }
       registries: [
@@ -166,6 +166,6 @@ resource acrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 }
 
 output managedIdentityPrincipalId string = apiApp.identity.principalId
-output internalFqdn string = 'http://${apiApp.properties.configuration.ingress.fqdn}'
+output internalFqdn string = 'https://${apiApp.properties.configuration.ingress.fqdn}'
 output containerAppName string = apiApp.name
 output caeName string = cae.name

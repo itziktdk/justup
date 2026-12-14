@@ -131,7 +131,7 @@ resource existingApiApp 'Microsoft.App/containerApps@2024-03-01' existing = if (
 
 var apiBackendUrl = deployContainerApp
   ? containerApps!.outputs.internalFqdn
-  : (deployApim ? 'http://${existingApiApp!.properties.configuration.ingress.fqdn}' : 'http://127.0.0.1:8080')
+  : (deployApim ? 'https://${existingApiApp!.properties.configuration.ingress.fqdn}' : 'http://127.0.0.1:8080')
 
 module apim 'modules/apim.bicep' = if (deployApim) {
   name: 'apim'

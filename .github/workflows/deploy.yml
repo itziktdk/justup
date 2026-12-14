@@ -227,6 +227,14 @@ jobs:
             --url "https://management.azure.com/subscriptions/${{ vars.AZURE_SUBSCRIPTION_ID }}/resourceGroups/${AZURE_RG}/providers/Microsoft.ApiManagement/service/apim-justup-prod/subscriptions/justup-prod-sub/listSecrets?api-version=2022-08-01" \
             --query primaryKey -o tsv)
           echo "::add-mask::$KEY"
+          for i in $(seq 1 18); do
+            if curl -fsS "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY" >/dev/null 2>&1; then
+              echo "Health OK after ${i} attempt(s)"
+              break
+            fi
+            echo "Health not ready (attempt $i/18); waiting 20s..."
+            sleep 20
+          done
           curl -fsS "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY"
           curl -fsS "${GATEWAY}/api/v1/version" -H "Ocp-Apim-Subscription-Key: $KEY"
           RESP=$(curl -fsS "${GATEWAY}/api/v1/chat" \
