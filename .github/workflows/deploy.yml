@@ -160,24 +160,16 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Wait for Microsoft.ApiCenter provider
+      - name: Check Microsoft.ApiCenter provider
         id: apicenter_rp
         run: |
           STATE=$(az provider show -n Microsoft.ApiCenter --query registrationState -o tsv 2>/dev/null || echo Unknown)
-          if [ "$STATE" != "Registered" ]; then
-            az provider register -n Microsoft.ApiCenter >/dev/null || true
-            for _ in $(seq 1 60); do
-              STATE=$(az provider show -n Microsoft.ApiCenter --query registrationState -o tsv)
-              echo "Microsoft.ApiCenter registration: $STATE"
-              [ "$STATE" = "Registered" ] && break
-              sleep 10
-            done
-          fi
+          echo "Microsoft.ApiCenter registration: $STATE"
           if [ "$STATE" = "Registered" ]; then
             echo "deploy_api_center=true" >> "$GITHUB_OUTPUT"
           else
             echo "deploy_api_center=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Microsoft.ApiCenter not registered; skipping API Center Bicep (APIM will still deploy)"
+            echo "::warning::Microsoft.ApiCenter not registered (subscription owner must register); skipping API Center Bicep"
           fi
       - name: Deploy APIM + API registration
         run: |
