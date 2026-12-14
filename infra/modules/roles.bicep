@@ -9,7 +9,7 @@ resource apimOpenAiRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = i
   name: guid(aoai.id, apimPrincipalId, 'csu-apim')
   scope: aoai
   properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'a97b65f2-0c6c-424f-b374-c5269b15996a')
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '5e0bd7bd-7b93-4f28-af87-19fc36ad61bd')
     principalId: apimPrincipalId
     principalType: 'ServicePrincipal'
   }
@@ -19,7 +19,7 @@ resource apiOpenAiRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if
   name: guid(aoai.id, apiPrincipalId, 'csu-api')
   scope: aoai
   properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'a97b65f2-0c6c-424f-b374-c5269b15996a')
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '5e0bd7bd-7b93-4f28-af87-19fc36ad61bd')
     principalId: apiPrincipalId
     principalType: 'ServicePrincipal'
   }
