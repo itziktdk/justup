@@ -61,13 +61,6 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
         targetPort: 8080
         transport: 'http'
         allowInsecure: true
-        ipSecurityRestrictions: [
-          {
-            name: 'allow-vnet'
-            ipAddressRange: '10.0.0.0/16'
-            action: 'Allow'
-          }
-        ]
       }
       registries: [
         {
