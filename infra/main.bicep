@@ -29,7 +29,7 @@ param publisherEmail string = 'admin@justup.ai'
 
 param imageTag string = 'latest'
 
-param budgetStartDate string = '${formatDateTime(utcNow(), 'yyyy-MM')}-01T00:00:00Z'
+param budgetStartDate string = '${substring(utcNow(), 0, 7)}-01T00:00:00Z'
 
 module monitoring 'modules/monitoring.bicep' = {
   name: 'monitoring'
