@@ -68,6 +68,15 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Register resource providers (async)
+        run: |
+          for NS in Microsoft.ApiCenter Microsoft.App Microsoft.ContainerRegistry; do
+            STATE=$(az provider show -n "$NS" --query registrationState -o tsv 2>/dev/null || echo Unknown)
+            if [ "$STATE" != "Registered" ]; then
+              echo "Registering $NS (was $STATE)"
+              az provider register -n "$NS" >/dev/null || true
+            fi
+          done
       - name: Deploy core + APIM bootstrap (no container app yet)
         run: |
           az deployment group create \
@@ -151,13 +160,32 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Wait for Microsoft.ApiCenter provider
+        id: apicenter_rp
+        run: |
+          STATE=$(az provider show -n Microsoft.ApiCenter --query registrationState -o tsv 2>/dev/null || echo Unknown)
+          if [ "$STATE" != "Registered" ]; then
+            az provider register -n Microsoft.ApiCenter >/dev/null || true
+            for _ in $(seq 1 60); do
+              STATE=$(az provider show -n Microsoft.ApiCenter --query registrationState -o tsv)
+              echo "Microsoft.ApiCenter registration: $STATE"
+              [ "$STATE" = "Registered" ] && break
+              sleep 10
+            done
+          fi
+          if [ "$STATE" = "Registered" ]; then
+            echo "deploy_api_center=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy_api_center=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Microsoft.ApiCenter not registered; skipping API Center Bicep (APIM will still deploy)"
+          fi
       - name: Deploy APIM + API registration
         run: |
           az deployment group create \
             --resource-group "$AZURE_RG" \
             --template-file infra/main.bicep \
             --parameters infra/main.bicepparam \
-            --parameters deployContainerApp=false deployApim=true deployBudget=false imageTag="${{ github.sha }}" \
+            --parameters deployContainerApp=false deployApim=true deployBudget=false deployApiCenter=${{ steps.apicenter_rp.outputs.deploy_api_center }} imageTag="${{ github.sha }}" \
             --name "justup-apim-${{ github.run_number }}"
       - name: Refresh Azure login (OIDC token expires ~5 min)
         uses: azure/login@v2
@@ -168,6 +196,7 @@ jobs:
       - name: OpenAI RBAC for APIM managed identity
         run: bash infra/scripts/assign-openai-rbac.sh apim
       - name: Register API Center spec
+        if: steps.apicenter_rp.outputs.deploy_api_center == 'true'
         run: bash infra/scripts/register-apicenter.sh openapi/justup-api.json
       - id: out
         run: |

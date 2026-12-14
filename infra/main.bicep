@@ -25,6 +25,9 @@ param deployContainerApp bool = true
 @description('Deploy APIM (long-running); set false only for split bootstrap')
 param deployApim bool = true
 
+@description('Deploy API Center service (requires Microsoft.ApiCenter RP registration)')
+param deployApiCenter bool = true
+
 param publisherEmail string = 'admin@justup.ai'
 
 param imageTag string = 'latest'
@@ -152,7 +155,7 @@ module apim 'modules/apim.bicep' = if (deployApim) {
   ]
 }
 
-module apiCenter 'modules/api-center.bicep' = if (deployApim) {
+module apiCenter 'modules/api-center.bicep' = if (deployApim && deployApiCenter) {
   name: 'api-center'
   params: {
     location: location
