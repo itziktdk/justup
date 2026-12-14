@@ -154,9 +154,11 @@ module caeDns 'modules/cae-dns.bicep' = if (deployContainerApp || deployApim) {
   ] : []
 }
 
-var apiBackendUrl = deployContainerApp
-  ? containerApps!.outputs.internalFqdn
-  : (deployApim ? 'http://${existingApiApp!.properties.configuration.ingress.fqdn}' : 'http://127.0.0.1:8080')
+var apiBackendHost = deployContainerApp
+  ? replace(containerApps!.outputs.internalFqdn, 'http://', '')
+  : (deployApim ? existingApiApp!.properties.configuration.ingress.fqdn : 'localhost')
+
+var apiBackendForwardUrl = 'http://${caeStaticIp}'
 
 module apim 'modules/apim.bicep' = if (deployApim) {
   name: 'apim'
@@ -167,7 +169,8 @@ module apim 'modules/apim.bicep' = if (deployApim) {
     apimSubnetId: network.outputs.apimSubnetId
     logAnalyticsId: monitoring.outputs.logAnalyticsId
     appInsightsId: monitoring.outputs.appInsightsId
-    backendUrl: apiBackendUrl
+    backendForwardUrl: apiBackendForwardUrl
+    backendHost: apiBackendHost
     openAiEndpoint: openAi.outputs.endpoint
     openAiDeployment: aoaiDeploymentName
     publisherEmail: publisherEmail
@@ -217,7 +220,7 @@ module budget 'modules/budget.bicep' = if (deployBudget) {
 
 output apimGatewayUrl string = deployApim ? apim!.outputs.gatewayUrl : ''
 output apiBasePath string = deployApim ? '${apim!.outputs.gatewayUrl}/api/v1' : ''
-output containerAppFqdn string = deployContainerApp ? containerApps!.outputs.internalFqdn : ''
+output containerAppFqdn string = deployContainerApp ? containerApps!.outputs.internalFqdn : apiBackendHost
 output openAiEndpoint string = openAi.outputs.endpoint
 output acrLoginServer string = acr.outputs.loginServer
 output logAnalyticsWorkspaceId string = monitoring.outputs.logAnalyticsId

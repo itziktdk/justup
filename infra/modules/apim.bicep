@@ -4,14 +4,16 @@ param tags object
 param apimSubnetId string
 param logAnalyticsId string
 param appInsightsId string
-param backendUrl string
+param backendForwardUrl string
+@description('Ingress FQDN sent as Host header (internal Container Apps routing)')
+param backendHost string
 param openAiEndpoint string
 param openAiDeployment string
 param publisherEmail string
 
 var apimName = 'apim-${prefix}-prod'
 var openAiHost = replace(replace(openAiEndpoint, 'https://', ''), '/', '')
-var apiBackendHost = split(split(backendUrl, '://')[1], '/')[0]
+var apiBackendHost = backendHost
 
 resource apim 'Microsoft.ApiManagement/service@2024-06-01-preview' = {
   name: apimName
@@ -55,7 +57,7 @@ resource backendApi 'Microsoft.ApiManagement/service/backends@2024-06-01-preview
   properties: {
     title: 'JustUp API Container App'
     protocol: 'http'
-    url: backendUrl
+    url: backendForwardUrl
     description: 'Internal Container Apps ingress'
   }
 }
@@ -87,7 +89,7 @@ resource apiJustup 'Microsoft.ApiManagement/service/apis@2024-06-01-preview' = {
       'https'
     ]
     subscriptionRequired: true
-    serviceUrl: backendUrl
+    serviceUrl: 'http://${backendHost}'
     format: 'openapi+json'
     value: loadTextContent('../../openapi/justup-api.json')
   }
