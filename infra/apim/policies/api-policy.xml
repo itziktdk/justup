@@ -23,7 +23,6 @@
     <set-header name="Host" exists-action="override">
       <value>__API_BACKEND_HOST__</value>
     </set-header>
-    <rewrite-uri template="@(context.Request.OriginalUrl.Path.Replace(&quot;/api&quot;,&quot;&quot;))" copy-unmatched-params="true" />
   </inbound>
   <backend>
     <base />

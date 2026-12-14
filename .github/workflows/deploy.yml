@@ -227,7 +227,11 @@ jobs:
             echo "Health not ready (attempt $i/18); waiting 20s..."
             sleep 20
           done
-          curl -fsS "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY"
+          curl -fsS "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY" || {
+            echo "Health failed; response:"
+            curl -sS "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY" -w "\nHTTP %{http_code}\n" || true
+            exit 1
+          }
           curl -fsS "${GATEWAY}/api/v1/version" -H "Ocp-Apim-Subscription-Key: $KEY"
           RESP=$(curl -fsS "${GATEWAY}/api/v1/chat" \
             -H "Ocp-Apim-Subscription-Key: $KEY" \

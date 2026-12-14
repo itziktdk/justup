@@ -19,7 +19,8 @@ const credential = new DefaultAzureCredential()
 
 type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 
-const app = new Hono()
+const root = new Hono()
+const api = new Hono()
 
 const healthPayload = () => ({
   status: 'ok',
@@ -27,11 +28,12 @@ const healthPayload = () => ({
   time: new Date().toISOString(),
 })
 
-app.get('/health', (c) => c.json(healthPayload()))
-app.get('/healthz', (c) => c.json(healthPayload()))
-app.get('/v1/health', (c) => c.json(healthPayload()))
+root.get('/health', (c) => c.json(healthPayload()))
+root.get('/healthz', (c) => c.json(healthPayload()))
+api.get('/v1/health', (c) => c.json(healthPayload()))
+root.route('/api', api)
 
-app.get('/v1/version', (c) =>
+api.get('/v1/version', (c) =>
   c.json({
     api: API_VERSION,
     build: BUILD_SHA,
@@ -40,7 +42,7 @@ app.get('/v1/version', (c) =>
   }),
 )
 
-app.post('/v1/chat', async (c) => {
+api.post('/v1/chat', async (c) => {
   if (!openAiEndpoint) {
     return c.json({ error: 'Azure OpenAI not configured' }, 503)
   }
@@ -95,5 +97,5 @@ app.post('/v1/chat', async (c) => {
 })
 
 const port = Number(process.env.PORT ?? 8080)
-serve({ fetch: app.fetch, port })
+serve({ fetch: root.fetch, port })
 console.log(`justup-api listening on :${port}`)
