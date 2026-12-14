@@ -48,8 +48,26 @@ resource acrZone 'Microsoft.Network/privateDnsZones@2020-06-01' = {
   tags: tags
 }
 
+resource acrDataZone 'Microsoft.Network/privateDnsZones@2020-06-01' = {
+  name: 'privatelink.${location}.data.azurecr.io'
+  location: 'global'
+  tags: tags
+}
+
 resource acrLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = {
   parent: acrZone
+  name: 'link-${vnetName}'
+  location: 'global'
+  properties: {
+    virtualNetwork: {
+      id: vnet.id
+    }
+    registrationEnabled: false
+  }
+}
+
+resource acrDataLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = {
+  parent: acrDataZone
   name: 'link-${vnetName}'
   location: 'global'
   properties: {
@@ -81,4 +99,5 @@ resource caLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-0
 output openAiDnsZoneId string = openAiZone.id
 output keyVaultDnsZoneId string = kvZone.id
 output acrDnsZoneId string = acrZone.id
+output acrDataDnsZoneId string = acrDataZone.id
 output containerAppsDnsZoneId string = caZone.id

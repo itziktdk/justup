@@ -64,6 +64,9 @@ module acr 'modules/acr.bicep' = {
     location: location
     prefix: prefix
     tags: tags
+    peSubnetId: network.outputs.peSubnetId
+    acrDnsZoneId: privateDns.outputs.acrDnsZoneId
+    acrDataDnsZoneId: privateDns.outputs.acrDataDnsZoneId
   }
 }
 
@@ -122,7 +125,13 @@ module containerApps 'modules/container-apps.bicep' = if (deployContainerApp) {
   }
 }
 
-var apiBackendUrl = deployContainerApp ? containerApps!.outputs.internalFqdn : 'https://127.0.0.1:8080'
+resource existingApiApp 'Microsoft.App/containerApps@2024-03-01' existing = if (!deployContainerApp && deployApim) {
+  name: 'ca-${prefix}-api'
+}
+
+var apiBackendUrl = deployContainerApp
+  ? containerApps!.outputs.internalFqdn
+  : (deployApim ? 'http://${existingApiApp!.properties.configuration.ingress.fqdn}' : 'http://127.0.0.1:8080')
 
 module apim 'modules/apim.bicep' = if (deployApim) {
   name: 'apim'

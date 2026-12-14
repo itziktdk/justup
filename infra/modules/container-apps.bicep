@@ -13,6 +13,12 @@ param imageTag string
 
 var caeName = 'cae-${prefix}-prod'
 var appName = 'ca-${prefix}-api'
+var apiIdentityName = 'id-${prefix}-api-acr'
+
+resource apiIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: apiIdentityName
+  location: location
+}
 
 resource cae 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: caeName
@@ -39,8 +45,14 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
   location: location
   tags: tags
   identity: {
-    type: 'SystemAssigned'
+    type: 'SystemAssigned, UserAssigned'
+    userAssignedIdentities: {
+      '${apiIdentity.id}': {}
+    }
   }
+  dependsOn: [
+    acrPull
+  ]
   properties: {
     managedEnvironmentId: cae.id
     configuration: {
@@ -53,7 +65,7 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
       registries: [
         {
           server: acrLoginServer
-          identity: 'system'
+          identity: apiIdentity.id
         }
       ]
       secrets: []
@@ -90,6 +102,16 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
             }
           ]
           probes: [
+            {
+              type: 'Startup'
+              httpGet: {
+                path: '/healthz'
+                port: 8080
+                scheme: 'HTTP'
+              }
+              periodSeconds: 10
+              failureThreshold: 30
+            }
             {
               type: 'Liveness'
               httpGet: {
@@ -134,16 +156,16 @@ resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
 }
 
 resource acrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(acr.id, apiApp.id, 'AcrPull')
+  name: guid(acr.id, apiIdentity.id, 'AcrPull')
   scope: acr
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
-    principalId: apiApp.identity.principalId
+    principalId: apiIdentity.properties.principalId
     principalType: 'ServicePrincipal'
   }
 }
 
 output managedIdentityPrincipalId string = apiApp.identity.principalId
-output internalFqdn string = 'https://${apiApp.properties.configuration.ingress.fqdn}'
+output internalFqdn string = 'http://${apiApp.properties.configuration.ingress.fqdn}'
 output containerAppName string = apiApp.name
 output caeName string = cae.name

@@ -102,11 +102,34 @@ jobs:
             --build-arg "GITHUB_SHA=${{ github.sha }}" \
             api
 
-  deploy-app:
+  deploy-container:
     needs: [deploy-infra-bootstrap, build-api]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy container app (VNet + private ACR)
+        run: |
+          az deployment group create \
+            --resource-group "$AZURE_RG" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.bicepparam \
+            --parameters deployContainerApp=true deployApim=false deployBudget=false imageTag="${{ github.sha }}" \
+            --name "justup-aca-${{ github.run_number }}"
+
+  deploy-apim:
+    needs: deploy-container
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 120
     outputs:
       gateway_url: ${{ steps.out.outputs.gateway_url }}
     steps:
@@ -116,26 +139,26 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Deploy container app + APIM APIs
+      - name: Deploy APIM + API registration
         run: |
           az deployment group create \
             --resource-group "$AZURE_RG" \
             --template-file infra/main.bicep \
             --parameters infra/main.bicepparam \
-            --parameters deployContainerApp=true deployApim=true imageTag="${{ github.sha }}" \
-            --name "justup-app-${{ github.run_number }}"
+            --parameters deployContainerApp=false deployApim=true deployBudget=false imageTag="${{ github.sha }}" \
+            --name "justup-apim-${{ github.run_number }}"
       - name: Register API Center spec
         run: bash infra/scripts/register-apicenter.sh openapi/justup-api.json
       - id: out
         run: |
-          GW=$(az deployment group show -g "$AZURE_RG" -n "justup-app-${{ github.run_number }}" --query properties.outputs.apimGatewayUrl.value -o tsv)
+          GW=$(az deployment group show -g "$AZURE_RG" -n "justup-apim-${{ github.run_number }}" --query properties.outputs.apimGatewayUrl.value -o tsv)
           if [ -z "$GW" ]; then
             GW=$(az apim show -n apim-justup-prod -g "$AZURE_RG" --query gatewayUrl -o tsv)
           fi
           echo "gateway_url=$GW" >> "$GITHUB_OUTPUT"
 
   smoke:
-    needs: deploy-app
+    needs: deploy-apim
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
@@ -148,7 +171,7 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Smoke test via APIM
         env:
-          GATEWAY: ${{ needs.deploy-app.outputs.gateway_url }}
+          GATEWAY: ${{ needs.deploy-apim.outputs.gateway_url }}
         run: |
           set -euo pipefail
           KEY=$(az rest --method post \
@@ -166,7 +189,7 @@ jobs:
           echo "Smoke tests passed."
 
   deploy-web:
-    needs: [smoke, deploy-app]
+    needs: [smoke, deploy-apim]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
@@ -179,7 +202,7 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Build web
         env:
-          GATEWAY: ${{ needs.deploy-app.outputs.gateway_url }}
+          GATEWAY: ${{ needs.deploy-apim.outputs.gateway_url }}
         run: |
           set -euo pipefail
           KEY=$(az rest --method post \
