@@ -3,6 +3,8 @@ param vnetName string
 param tags object
 param defaultDomain string
 param staticIp string
+@description('Relative DNS name for the API app (e.g. ca-justup-api.internal)')
+param apiIngressRecordName string = 'ca-justup-api.internal'
 
 resource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' existing = {
   name: vnetName
@@ -46,6 +48,22 @@ resource wildcardA 'Microsoft.Network/privateDnsZones/A@2020-06-01' = {
 resource internalWildcardA 'Microsoft.Network/privateDnsZones/A@2020-06-01' = {
   parent: caeZone
   name: '*.internal'
+  properties: {
+    ttl: 300
+    aRecords: [
+      {
+        ipv4Address: staticIp
+      }
+    ]
+  }
+  dependsOn: [
+    caeLink
+  ]
+}
+
+resource apiIngressA 'Microsoft.Network/privateDnsZones/A@2020-06-01' = {
+  parent: caeZone
+  name: apiIngressRecordName
   properties: {
     ttl: 300
     aRecords: [

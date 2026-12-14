@@ -32,6 +32,7 @@ root.get('/health', (c) => c.json(healthPayload()))
 root.get('/healthz', (c) => c.json(healthPayload()))
 api.get('/v1/health', (c) => c.json(healthPayload()))
 root.route('/api', api)
+root.route('/', api)
 
 api.get('/v1/version', (c) =>
   c.json({

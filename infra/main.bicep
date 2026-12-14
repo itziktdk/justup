@@ -158,7 +158,7 @@ var apiBackendHost = deployContainerApp
   ? replace(containerApps!.outputs.internalFqdn, 'http://', '')
   : (deployApim ? existingApiApp!.properties.configuration.ingress.fqdn : 'localhost')
 
-var apiBackendForwardUrl = 'http://${caeStaticIp}'
+var apiBackendForwardUrl = 'http://${apiBackendHost}'
 
 module apim 'modules/apim.bicep' = if (deployApim) {
   name: 'apim'
@@ -218,6 +218,8 @@ module budget 'modules/budget.bicep' = if (deployBudget) {
   }
 }
 
+output apiBackendForwardUrl string = deployApim ? apiBackendForwardUrl : ''
+output apiBackendHost string = deployApim ? apiBackendHost : ''
 output apimGatewayUrl string = deployApim ? apim!.outputs.gatewayUrl : ''
 output apiBasePath string = deployApim ? '${apim!.outputs.gatewayUrl}/api/v1' : ''
 output containerAppFqdn string = deployContainerApp ? containerApps!.outputs.internalFqdn : apiBackendHost
