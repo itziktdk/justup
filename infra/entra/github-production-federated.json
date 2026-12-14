@@ -1,0 +1,7 @@
+{
+  "name": "github-justup-production-oidc-v2",
+  "issuer": "https://token.actions.githubusercontent.com",
+  "subject": "repo:itziktdk@35420009/justup@1320097036:environment:production",
+  "description": "GitHub Actions OIDC (immutable repo subject) for production environment",
+  "audiences": ["api://AzureADTokenExchange"]
+}
