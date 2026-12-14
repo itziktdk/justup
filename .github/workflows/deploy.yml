@@ -127,6 +127,8 @@ jobs:
             --parameters infra/main.bicepparam \
             --parameters deployContainerApp=true deployApim=false deployBudget=false imageTag="${{ github.sha }}" \
             --name "justup-aca-${{ github.run_number }}"
+      - name: OpenAI RBAC for API managed identity
+        run: bash infra/scripts/assign-openai-rbac.sh api
 
   deploy-apim:
     needs: deploy-container
@@ -151,6 +153,8 @@ jobs:
             --parameters infra/main.bicepparam \
             --parameters deployContainerApp=false deployApim=true deployBudget=false imageTag="${{ github.sha }}" \
             --name "justup-apim-${{ github.run_number }}"
+      - name: OpenAI RBAC for APIM managed identity
+        run: bash infra/scripts/assign-openai-rbac.sh apim
       - name: Register API Center spec
         run: bash infra/scripts/register-apicenter.sh openapi/justup-api.json
       - id: out

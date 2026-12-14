@@ -165,15 +165,6 @@ module apiCenter 'modules/api-center.bicep' = if (deployApim) {
   ]
 }
 
-module roles 'modules/roles.bicep' = {
-  name: 'roles'
-  params: {
-    openAiAccountName: openAi.outputs.accountName
-    apiPrincipalId: deployContainerApp ? containerApps!.outputs.managedIdentityPrincipalId : ''
-    apimPrincipalId: deployApim ? apim!.outputs.apimPrincipalId : ''
-  }
-}
-
 module staticWeb 'modules/static-web.bicep' = {
   name: 'static-web'
   params: {
