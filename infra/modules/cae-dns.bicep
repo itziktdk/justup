@@ -1,0 +1,59 @@
+// Private DNS for internal Container Apps Environment (required for APIM in the same VNet).
+param vnetName string
+param tags object
+param defaultDomain string
+param staticIp string
+
+resource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' existing = {
+  name: vnetName
+}
+
+resource caeZone 'Microsoft.Network/privateDnsZones@2020-06-01' = {
+  name: defaultDomain
+  location: 'global'
+  tags: tags
+}
+
+resource caeLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = {
+  parent: caeZone
+  name: 'link-${vnetName}'
+  location: 'global'
+  properties: {
+    virtualNetwork: {
+      id: vnet.id
+    }
+    registrationEnabled: false
+  }
+}
+
+resource wildcardA 'Microsoft.Network/privateDnsZones/A@2020-06-01' = {
+  parent: caeZone
+  name: '*'
+  properties: {
+    ttl: 300
+    aRecords: [
+      {
+        ipv4Address: staticIp
+      }
+    ]
+  }
+  dependsOn: [
+    caeLink
+  ]
+}
+
+resource apexA 'Microsoft.Network/privateDnsZones/A@2020-06-01' = {
+  parent: caeZone
+  name: '@'
+  properties: {
+    ttl: 300
+    aRecords: [
+      {
+        ipv4Address: staticIp
+      }
+    ]
+  }
+  dependsOn: [
+    caeLink
+  ]
+}

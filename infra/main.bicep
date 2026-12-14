@@ -129,6 +129,31 @@ resource existingApiApp 'Microsoft.App/containerApps@2024-03-01' existing = if (
   name: 'ca-${prefix}-api'
 }
 
+resource existingCae 'Microsoft.App/managedEnvironments@2024-03-01' existing = if (!deployContainerApp && deployApim) {
+  name: 'cae-${prefix}-prod'
+}
+
+var caeDefaultDomain = deployContainerApp
+  ? containerApps!.outputs.caeDefaultDomain
+  : existingCae!.properties.defaultDomain
+
+var caeStaticIp = deployContainerApp
+  ? containerApps!.outputs.caeStaticIp
+  : existingCae!.properties.staticIp
+
+module caeDns 'modules/cae-dns.bicep' = if (deployContainerApp || deployApim) {
+  name: 'cae-dns'
+  params: {
+    vnetName: network.outputs.vnetName
+    tags: tags
+    defaultDomain: caeDefaultDomain
+    staticIp: caeStaticIp
+  }
+  dependsOn: deployContainerApp ? [
+    containerApps
+  ] : []
+}
+
 var apiBackendUrl = deployContainerApp
   ? containerApps!.outputs.internalFqdn
   : (deployApim ? 'http://${existingApiApp!.properties.configuration.ingress.fqdn}' : 'http://127.0.0.1:8080')
@@ -150,8 +175,10 @@ module apim 'modules/apim.bicep' = if (deployApim) {
   dependsOn: deployContainerApp ? [
     containerApps
     openAi
+    caeDns
   ] : [
     openAi
+    caeDns
   ]
 }
 
