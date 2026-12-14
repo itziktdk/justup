@@ -1,0 +1,20 @@
+{
+  "name": "JustUp.ai",
+  "short_name": "JustUp",
+  "description": "עוזר אישי מנוהל, וסוכן ללקוחות העסק.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "he",
+  "background_color": "#eef2f7",
+  "theme_color": "#eef2f7",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "JustUp AI Gateway",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/deployments/{deployment-id}/chat/completions": {
+      "post": {
+        "operationId": "chatCompletions",
+        "parameters": [
+          {
+            "name": "deployment-id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "api-version",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "OpenAI chat completion response" }
+        }
+      }
+    }
+  }
+}

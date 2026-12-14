@@ -1,0 +1,99 @@
+import { serve } from '@hono/node-server'
+import { Hono } from 'hono'
+import { DefaultAzureCredential } from '@azure/identity'
+import appInsights from 'applicationinsights'
+
+const API_VERSION = '1.0.0'
+const BUILD_SHA = process.env.GITHUB_SHA?.slice(0, 7) ?? 'local'
+
+const connectionString = process.env.APPLICATIONINSIGHTS_CONNECTION_STRING
+if (connectionString) {
+  appInsights.setup(connectionString).setAutoCollectConsole(true).start()
+}
+
+const openAiEndpoint = process.env.AZURE_OPENAI_ENDPOINT
+const deployment = process.env.AZURE_OPENAI_DEPLOYMENT ?? 'gpt-4.1-mini'
+const apiVersion = process.env.AZURE_OPENAI_API_VERSION ?? '2024-10-21'
+
+const credential = new DefaultAzureCredential()
+
+type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
+
+const app = new Hono()
+
+const healthPayload = () => ({
+  status: 'ok',
+  service: 'justup-api',
+  time: new Date().toISOString(),
+})
+
+app.get('/health', (c) => c.json(healthPayload()))
+app.get('/healthz', (c) => c.json(healthPayload()))
+app.get('/v1/health', (c) => c.json(healthPayload()))
+
+app.get('/v1/version', (c) =>
+  c.json({
+    api: API_VERSION,
+    build: BUILD_SHA,
+    deployment,
+    openAiConfigured: Boolean(openAiEndpoint),
+  }),
+)
+
+app.post('/v1/chat', async (c) => {
+  if (!openAiEndpoint) {
+    return c.json({ error: 'Azure OpenAI not configured' }, 503)
+  }
+
+  let body: { messages?: ChatMessage[] }
+  try {
+    body = await c.req.json()
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400)
+  }
+
+  if (!body.messages?.length) {
+    return c.json({ error: 'messages array is required' }, 400)
+  }
+
+  const token = await credential.getToken('https://cognitiveservices.azure.com/.default')
+  if (!token) {
+    return c.json({ error: 'Failed to acquire managed identity token' }, 500)
+  }
+
+  const url = `${openAiEndpoint.replace(/\/$/, '')}/openai/deployments/${deployment}/chat/completions?api-version=${apiVersion}`
+
+  const aoaiResponse = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token.token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      messages: body.messages,
+      max_tokens: 800,
+      temperature: 0.7,
+    }),
+  })
+
+  const raw = await aoaiResponse.text()
+  if (!aoaiResponse.ok) {
+    return c.json({ error: 'Azure OpenAI request failed', detail: raw }, aoaiResponse.status as 502)
+  }
+
+  const data = JSON.parse(raw) as {
+    choices?: { message?: { content?: string } }[]
+    usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number }
+  }
+
+  const reply = data.choices?.[0]?.message?.content ?? ''
+  return c.json({
+    reply,
+    usage: data.usage ?? null,
+    model: deployment,
+  })
+})
+
+const port = Number(process.env.PORT ?? 8080)
+serve({ fetch: app.fetch, port })
+console.log(`justup-api listening on :${port}`)

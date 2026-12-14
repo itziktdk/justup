@@ -1,0 +1,199 @@
+name: Deploy JustUp Production
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'infra/**'
+      - 'api/**'
+      - 'openapi/**'
+      - 'web/**'
+      - '.github/workflows/deploy.yml'
+  pull_request:
+    paths:
+      - 'infra/**'
+      - 'api/**'
+      - 'openapi/**'
+      - 'web/**'
+      - '.github/workflows/deploy.yml'
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: justup-prod-deploy
+  cancel-in-progress: false
+
+env:
+  AZURE_RG: rg-justup-prod
+  LOCATION: westeurope
+  ACR_NAME: crjustupprod
+  IMAGE_NAME: justup-api
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Azure login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Bicep build
+        run: az bicep build --file infra/main.bicep
+      - name: What-if
+        if: github.event_name == 'pull_request'
+        run: |
+          az deployment group what-if \
+            --resource-group "$AZURE_RG" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.bicepparam \
+            --parameters deployContainerApp=true deployApim=true \
+            --no-pretty-print
+
+  deploy-infra-bootstrap:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    outputs:
+      acr_login: ${{ steps.out.outputs.acr_login }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy core + APIM bootstrap (no container app yet)
+        run: |
+          az deployment group create \
+            --resource-group "$AZURE_RG" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.bicepparam \
+            --parameters deployContainerApp=false deployApim=true \
+            --name "justup-core-${{ github.run_number }}"
+      - id: out
+        run: |
+          LOGIN=$(az acr show -n "$ACR_NAME" -g "$AZURE_RG" --query loginServer -o tsv)
+          echo "acr_login=$LOGIN" >> "$GITHUB_OUTPUT"
+
+  build-api:
+    needs: deploy-infra-bootstrap
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Build and push API image
+        run: |
+          az acr build \
+            --registry "$ACR_NAME" \
+            --image "${IMAGE_NAME}:${{ github.sha }}" \
+            --image "${IMAGE_NAME}:latest" \
+            --build-arg "GITHUB_SHA=${{ github.sha }}" \
+            api
+
+  deploy-app:
+    needs: [deploy-infra-bootstrap, build-api]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    outputs:
+      gateway_url: ${{ steps.out.outputs.gateway_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy container app + APIM APIs
+        run: |
+          az deployment group create \
+            --resource-group "$AZURE_RG" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.bicepparam \
+            --parameters deployContainerApp=true deployApim=true imageTag="${{ github.sha }}" \
+            --name "justup-app-${{ github.run_number }}"
+      - name: Register API Center spec
+        run: bash infra/scripts/register-apicenter.sh openapi/justup-api.json
+      - id: out
+        run: |
+          GW=$(az deployment group show -g "$AZURE_RG" -n "justup-app-${{ github.run_number }}" --query properties.outputs.apimGatewayUrl.value -o tsv)
+          if [ -z "$GW" ]; then
+            GW=$(az apim show -n apim-justup-prod -g "$AZURE_RG" --query gatewayUrl -o tsv)
+          fi
+          echo "gateway_url=$GW" >> "$GITHUB_OUTPUT"
+
+  smoke:
+    needs: deploy-app
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Smoke test via APIM
+        env:
+          GATEWAY: ${{ needs.deploy-app.outputs.gateway_url }}
+        run: |
+          set -euo pipefail
+          KEY=$(az rest --method post \
+            --url "https://management.azure.com/subscriptions/${{ vars.AZURE_SUBSCRIPTION_ID }}/resourceGroups/${AZURE_RG}/providers/Microsoft.ApiManagement/service/apim-justup-prod/subscriptions/justup-prod-sub/listSecrets?api-version=2022-08-01" \
+            --query primaryKey -o tsv)
+          echo "::add-mask::$KEY"
+          curl -fsS "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY"
+          curl -fsS "${GATEWAY}/api/v1/version" -H "Ocp-Apim-Subscription-Key: $KEY"
+          RESP=$(curl -fsS "${GATEWAY}/api/v1/chat" \
+            -H "Ocp-Apim-Subscription-Key: $KEY" \
+            -H "Content-Type: application/json" \
+            -d '{"messages":[{"role":"user","content":"ענה במשפט אחד בעברית: מה זה JustUp?"}]}')
+          echo "$RESP"
+          echo "$RESP" | grep -q 'usage'
+          echo "Smoke tests passed."
+
+  deploy-web:
+    needs: [smoke, deploy-app]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Build web
+        env:
+          VITE_APIM_BASE_URL: ${{ needs.deploy-app.outputs.gateway_url }}
+        run: |
+          cd web
+          npm ci
+          npm run build
+      - id: swa
+        run: |
+          TOKEN=$(az staticwebapp secrets list --name swa-justup-prod --resource-group "$AZURE_RG" --query "properties.apiKey" -o tsv)
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+      - name: Deploy Static Web App
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.swa.outputs.token }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: web
+          output_location: dist
+          skip_app_build: true

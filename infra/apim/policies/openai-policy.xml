@@ -1,0 +1,29 @@
+<policies>
+  <inbound>
+    <base />
+    <set-backend-service backend-id="openai-backend" />
+    <authentication-managed-identity resource="https://cognitiveservices.azure.com" output-token-variable-name="msi-token" />
+    <set-header name="Authorization" exists-action="override">
+      <value>@("Bearer " + (string)context.Variables["msi-token"])</value>
+    </set-header>
+    <azure-openai-token-limit tokens-per-minute="60000" tokens-per-week="500000" estimate-prompt-tokens="true" estimate-completion-tokens="true" counter-key="@(context.Subscription.Id)" retry-after-header-name="Retry-After" remaining-tokens-header-name="Remaining-Tokens" />
+    <set-variable name="deploymentName" value="__OPENAI_DEPLOYMENT__" />
+    <rewrite-uri template="/deployments/__OPENAI_DEPLOYMENT__/chat/completions" copy-unmatched-params="true" />
+    <set-header name="Host" exists-action="override">
+      <value>__OPENAI_HOST__</value>
+    </set-header>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+    <azure-openai-emit-token-metric namespace="justup">
+      <dimension name="Subscription" value="@(context.Subscription.Id)" />
+      <dimension name="API" value="@(context.Api.Name)" />
+    </azure-openai-emit-token-metric>
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

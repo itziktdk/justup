@@ -1,0 +1,149 @@
+param location string
+param prefix string
+param tags object
+param caeSubnetId string
+param logAnalyticsId string
+param appInsightsConnectionString string
+param acrLoginServer string
+param acrName string
+param openAiEndpoint string
+param openAiDeployment string
+param imageName string
+param imageTag string
+
+var caeName = 'cae-${prefix}-prod'
+var appName = 'ca-${prefix}-api'
+
+resource cae 'Microsoft.App/managedEnvironments@2024-03-01' = {
+  name: caeName
+  location: location
+  tags: tags
+  properties: {
+    vnetConfiguration: {
+      infrastructureSubnetId: caeSubnetId
+      internal: true
+    }
+    appLogsConfiguration: {
+      destination: 'log-analytics'
+      logAnalyticsConfiguration: {
+        customerId: reference(logAnalyticsId, '2023-09-01').customerId
+        sharedKey: listKeys(logAnalyticsId, '2023-09-01').primarySharedKey
+      }
+    }
+    zoneRedundant: false
+  }
+}
+
+resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
+  name: appName
+  location: location
+  tags: tags
+  identity: {
+    type: 'SystemAssigned'
+  }
+  properties: {
+    managedEnvironmentId: cae.id
+    configuration: {
+      ingress: {
+        external: false
+        targetPort: 8080
+        transport: 'http'
+        allowInsecure: false
+      }
+      registries: [
+        {
+          server: acrLoginServer
+          identity: 'system'
+        }
+      ]
+      secrets: []
+    }
+    template: {
+      containers: [
+        {
+          name: 'api'
+          image: '${acrLoginServer}/${imageName}:${imageTag}'
+          resources: {
+            cpu: json('0.5')
+            memory: '1Gi'
+          }
+          env: [
+            {
+              name: 'PORT'
+              value: '8080'
+            }
+            {
+              name: 'AZURE_OPENAI_ENDPOINT'
+              value: openAiEndpoint
+            }
+            {
+              name: 'AZURE_OPENAI_DEPLOYMENT'
+              value: openAiDeployment
+            }
+            {
+              name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+              value: appInsightsConnectionString
+            }
+            {
+              name: 'NODE_ENV'
+              value: 'production'
+            }
+          ]
+          probes: [
+            {
+              type: 'Liveness'
+              httpGet: {
+                path: '/healthz'
+                port: 8080
+                scheme: 'HTTP'
+              }
+              periodSeconds: 30
+            }
+            {
+              type: 'Readiness'
+              httpGet: {
+                path: '/healthz'
+                port: 8080
+                scheme: 'HTTP'
+              }
+              periodSeconds: 10
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: 1
+        maxReplicas: 3
+        rules: [
+          {
+            name: 'http-scale'
+            http: {
+              metadata: {
+                concurrentRequests: '50'
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+
+resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
+  name: acrName
+}
+
+resource acrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(acr.id, apiApp.id, 'AcrPull')
+  scope: acr
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
+    principalId: apiApp.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+output managedIdentityPrincipalId string = apiApp.identity.principalId
+output internalFqdn string = 'https://${apiApp.properties.configuration.ingress.fqdn}'
+output containerAppName string = apiApp.name
+output caeName string = cae.name
