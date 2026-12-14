@@ -60,7 +60,7 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
         external: false
         targetPort: 8080
         transport: 'http'
-        allowInsecure: false
+        allowInsecure: true
       }
       registries: [
         {

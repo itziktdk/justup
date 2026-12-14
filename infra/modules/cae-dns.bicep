@@ -42,6 +42,23 @@ resource wildcardA 'Microsoft.Network/privateDnsZones/A@2020-06-01' = {
   ]
 }
 
+// Internal ingress FQDNs: <app>.internal.<defaultDomain>
+resource internalWildcardA 'Microsoft.Network/privateDnsZones/A@2020-06-01' = {
+  parent: caeZone
+  name: '*.internal'
+  properties: {
+    ttl: 300
+    aRecords: [
+      {
+        ipv4Address: staticIp
+      }
+    ]
+  }
+  dependsOn: [
+    caeLink
+  ]
+}
+
 resource apexA 'Microsoft.Network/privateDnsZones/A@2020-06-01' = {
   parent: caeZone
   name: '@'
