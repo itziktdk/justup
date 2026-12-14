@@ -1,5 +1,6 @@
 param resourceGroupName string
 param alertEmail string
+param startDate string
 
 resource budget 'Microsoft.Consumption/budgets@2024-08-01' = {
   name: 'budget-justup-prod'
@@ -9,7 +10,7 @@ resource budget 'Microsoft.Consumption/budgets@2024-08-01' = {
     amount: 150
     timeGrain: 'Monthly'
     timePeriod: {
-      startDate: '2026-01-01T00:00:00Z'
+      startDate: startDate
       endDate: '2090-12-31T00:00:00Z'
     }
     filter: {

@@ -70,6 +70,7 @@ resource backendOpenAi 'Microsoft.ApiManagement/service/backends@2024-06-01-prev
     credentials: {
       authorization: {
         scheme: 'ManagedIdentity'
+        parameter: 'resource=https://cognitiveservices.azure.com'
       }
     }
   }

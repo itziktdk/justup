@@ -29,6 +29,8 @@ param publisherEmail string = 'admin@justup.ai'
 
 param imageTag string = 'latest'
 
+param budgetStartDate string = '${formatDateTime(utcNow(), 'yyyy-MM')}-01T00:00:00Z'
+
 module monitoring 'modules/monitoring.bicep' = {
   name: 'monitoring'
   params: {
@@ -62,8 +64,6 @@ module acr 'modules/acr.bicep' = {
     location: location
     prefix: prefix
     tags: tags
-    privateDnsZoneId: privateDns.outputs.acrDnsZoneId
-    peSubnetId: network.outputs.peSubnetId
   }
 }
 
@@ -182,6 +182,7 @@ module budget 'modules/budget.bicep' = {
   params: {
     resourceGroupName: resourceGroup().name
     alertEmail: alertEmail
+    startDate: budgetStartDate
   }
 }
 

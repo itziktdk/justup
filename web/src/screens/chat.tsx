@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { greeting, paletteOf, PROMPTS, replyFor, SAMPLE_NOTE, TONES, uid } from '../data'
+import { apiConfigured, sendChat } from '../lib/api'
 import { Icon } from '../icons'
 import { Markdown } from '../markdown'
 import { capped, useStore } from '../store'
@@ -161,6 +162,27 @@ export function Chat() {
     })
     if (result.renameTo) dispatch({ type: 'rename', id: assistant.id, name: result.renameTo })
     if (result.clearAwaiting) dispatch({ type: 'awaiting', value: false })
+    if (apiConfigured() && !file && clean) {
+      const history = [
+        ...messages.map((m) => ({
+          role: m.role as 'user' | 'assistant',
+          content: m.text,
+        })),
+        { role: 'user' as const, content: clean },
+      ]
+      try {
+        const apiResult = await sendChat(history)
+        if (apiResult?.reply) {
+          await runAssistant(apiResult.reply)
+          if (apiResult.usage?.total_tokens) {
+            dispatch({ type: 'usage', id: assistant.id, amount: apiResult.usage.total_tokens })
+          }
+          return
+        }
+      } catch {
+        toast('שגיאה בשער ה-API — מציגים תשובת הדגמה')
+      }
+    }
     await runAssistant(result.text, result.card)
   }
 
