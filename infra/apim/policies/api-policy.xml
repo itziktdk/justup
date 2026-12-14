@@ -20,13 +20,10 @@
     </cors>
     <rate-limit calls="120" renewal-period="60" />
     <set-backend-service backend-id="justup-api-backend" />
-    <set-header name="Host" exists-action="override">
-      <value>__API_BACKEND_HOST__</value>
-    </set-header>
     <rewrite-uri template="@(context.Request.OriginalUrl.Path.Replace(&quot;/api&quot;,&quot;&quot;))" copy-unmatched-params="true" />
   </inbound>
   <backend>
-    <disable-backend-certificate-validation>true</disable-backend-certificate-validation>
+    <base />
   </backend>
   <outbound>
     <base />
