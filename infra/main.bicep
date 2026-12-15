@@ -266,8 +266,8 @@ module apim 'modules/apim.bicep' = if (deployApim) {
   ]
 }
 
-resource swaForLink 'Microsoft.Web/staticSites@2023-12-01' existing = if (deployApim) {
-  name: staticWeb.outputs.staticWebAppName
+resource swaForLink 'Microsoft.Web/staticSites@2023-12-01' existing = {
+  name: 'swa-${prefix}-prod'
 }
 
 resource swaApimLinkedBackend 'Microsoft.Web/staticSites/linkedBackends@2023-12-01' = if (deployApim) {
