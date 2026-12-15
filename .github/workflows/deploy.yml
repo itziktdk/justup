@@ -315,6 +315,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
+    outputs:
+      swa_url: ${{ steps.swa_meta.outputs.url }}
     steps:
       - uses: actions/checkout@v4
       - uses: azure/login@v2
@@ -330,6 +332,12 @@ jobs:
           cd web
           npm ci
           VITE_APIM_BASE_URL="$GATEWAY" npm run build
+          if grep -qE '/src/|\.tsx' dist/index.html; then
+            echo "::error::dist/index.html is not a production Vite build"
+            cat dist/index.html
+            exit 1
+          fi
+          test -f dist/staticwebapp.config.json
       - name: Rotate leaked APIM subscription keys
         run: |
           set -euo pipefail
@@ -344,12 +352,51 @@ jobs:
           TOKEN=$(az staticwebapp secrets list --name swa-justup-prod --resource-group "$AZURE_RG" --query "properties.apiKey" -o tsv)
           echo "::add-mask::$TOKEN"
           echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
-      - name: Deploy Static Web App
+      - id: swa_meta
+        run: |
+          HOST=$(az staticwebapp show -n swa-justup-prod -g "$AZURE_RG" --query defaultHostname -o tsv)
+          echo "url=https://${HOST}" >> "$GITHUB_OUTPUT"
+      - name: Deploy Static Web App (Vite dist)
         uses: Azure/static-web-apps-deploy@v1
         with:
           azure_static_web_apps_api_token: ${{ steps.swa.outputs.token }}
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           action: upload
-          app_location: web
-          output_location: dist
+          app_location: web/dist
+          output_location: ""
           skip_app_build: true
+
+  smoke-web:
+    needs: [deploy-web, deploy-apim]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: SWA asset and CORS smoke
+        env:
+          SWA_URL: ${{ needs.deploy-web.outputs.swa_url }}
+          GATEWAY: ${{ needs.deploy-apim.outputs.gateway_url }}
+        run: bash infra/scripts/smoke-swa-deploy.sh
+      - name: Playwright UI smoke
+        env:
+          SWA_URL: ${{ needs.deploy-web.outputs.swa_url }}
+          APIM_GATEWAY_URL: ${{ needs.deploy-apim.outputs.gateway_url }}
+          SWA_SCREENSHOT_DIR: ${{ github.workspace }}/swa-screenshots
+        run: |
+          set -euo pipefail
+          cd web
+          npm ci
+          npx playwright install chromium --with-deps
+          npm run smoke:deploy
+      - name: Upload SWA screenshots
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: swa-ui-screenshots
+          path: swa-screenshots/*.png
