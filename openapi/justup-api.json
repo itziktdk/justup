@@ -3,7 +3,7 @@
   "info": {
     "title": "JustUp API",
     "version": "1.0.0",
-    "description": "Hebrew-first JustUp platform API (Phase 1)"
+    "description": "Hebrew-first JustUp platform API — APIM operation catalog (must match registered Hono routes)"
   },
   "servers": [{ "url": "https://gateway.example/api" }],
   "paths": {
@@ -11,57 +11,148 @@
       "get": {
         "operationId": "health",
         "summary": "Health check",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
+        "responses": { "200": { "description": "OK" } }
       }
     },
     "/v1/version": {
       "get": {
         "operationId": "version",
         "summary": "Build and API version",
-        "responses": {
-          "200": {
-            "description": "Version info"
-          }
-        }
+        "responses": { "200": { "description": "Version info" } }
       }
     },
     "/v1/chat": {
       "post": {
         "operationId": "chat",
-        "summary": "Chat completion via Azure OpenAI",
+        "summary": "Platform chat completion",
         "requestBody": {
           "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["messages"],
-                "properties": {
-                  "messages": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "required": ["role", "content"],
-                      "properties": {
-                        "role": { "type": "string", "enum": ["system", "user", "assistant"] },
-                        "content": { "type": "string" }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
+          "content": { "application/json": { "schema": { "type": "object" } } }
         },
-        "responses": {
-          "200": {
-            "description": "Assistant reply with token usage"
-          }
-        }
+        "responses": { "200": { "description": "Reply" } }
+      }
+    },
+    "/v1/auth/signup": {
+      "post": {
+        "operationId": "authSignup",
+        "summary": "Create account",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": { "201": { "description": "Created" }, "400": { "description": "Validation error" } }
+      }
+    },
+    "/v1/auth/login": {
+      "post": {
+        "operationId": "authLogin",
+        "summary": "Login",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": { "200": { "description": "OK" }, "401": { "description": "Unauthorized" } }
+      }
+    },
+    "/v1/auth/logout": {
+      "post": {
+        "operationId": "authLogout",
+        "summary": "Logout",
+        "responses": { "204": { "description": "No content" } }
+      }
+    },
+    "/v1/auth/me": {
+      "get": {
+        "operationId": "authMe",
+        "summary": "Current user",
+        "responses": { "200": { "description": "User" }, "401": { "description": "Unauthorized" } }
+      }
+    },
+    "/v1/assistants": {
+      "get": {
+        "operationId": "listAssistants",
+        "summary": "List assistants",
+        "responses": { "200": { "description": "Assistants" } }
+      }
+    },
+    "/v1/assistants/{id}": {
+      "patch": {
+        "operationId": "patchAssistant",
+        "summary": "Update assistant",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": { "200": { "description": "OK" } }
+      },
+      "delete": {
+        "operationId": "deleteAssistant",
+        "summary": "Delete assistant and queue tenant deprovision",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/v1/assistants/{assistantId}/messages": {
+      "get": {
+        "operationId": "listMessages",
+        "parameters": [
+          { "name": "assistantId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Messages" } }
+      },
+      "post": {
+        "operationId": "createMessage",
+        "parameters": [
+          { "name": "assistantId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/v1/assistants/{assistantId}/tenant": {
+      "get": {
+        "operationId": "getTenant",
+        "parameters": [
+          { "name": "assistantId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Tenant status" } }
+      }
+    },
+    "/v1/assistants/{assistantId}/chat": {
+      "post": {
+        "operationId": "assistantChat",
+        "parameters": [
+          { "name": "assistantId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": { "200": { "description": "Tenant assistant reply" } }
+      }
+    },
+    "/v1/assistants/{assistantId}/channels/telegram": {
+      "get": {
+        "operationId": "getTelegramChannel",
+        "parameters": [
+          { "name": "assistantId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Telegram channel config" } }
+      },
+      "put": {
+        "operationId": "putTelegramChannel",
+        "parameters": [
+          { "name": "assistantId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": { "200": { "description": "OK" } }
       }
     }
   }

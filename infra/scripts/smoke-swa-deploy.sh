@@ -71,7 +71,7 @@ echo "SWA /api signup probe (JSON, expect 4xx not HTML/405)"
 CODE=$(curl -sS -o /tmp/swa-signup.json -w "%{http_code}" --connect-timeout 15 --max-time 30 \
   -X POST "${SWA_URL}/api/v1/auth/signup" \
   -H "Content-Type: application/json" \
-  -d '{"email":"smoke@test.local","password":"short","displayName":"x"}' || echo "000")
+  -d '{"email":"smoke@test.local","password":"short","firstName":"x"}' || echo "000")
 if head -c 20 /tmp/swa-signup.json | grep -qi '<!doctype html'; then
   echo "::error::SWA /api/v1/auth/signup returned HTML"
   head -5 /tmp/swa-signup.json
