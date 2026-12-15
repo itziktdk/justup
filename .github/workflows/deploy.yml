@@ -27,7 +27,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: justup-prod-deploy
+  # PR validation must not cancel an in-flight main production deploy.
+  group: ${{ github.event_name == 'pull_request' && format('justup-deploy-pr-{0}', github.head_ref) || 'justup-prod-deploy-main' }}
   cancel-in-progress: true
 
 env:
