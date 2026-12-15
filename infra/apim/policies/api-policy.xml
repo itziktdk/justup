@@ -9,6 +9,7 @@
   </inbound>
   <backend>
     <base />
+    <forward-request timeout="120" />
   </backend>
   <outbound>
     <base />

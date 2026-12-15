@@ -1,7 +1,7 @@
 <policies>
   <inbound>
     <base />
-    <cors allow-credentials="false">
+    <cors allow-credentials="true">
       <allowed-origins>
         <origin>__SWA_ORIGIN__</origin>
       </allowed-origins>
