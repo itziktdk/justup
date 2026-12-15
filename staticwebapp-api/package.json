@@ -1,0 +1,7 @@
+{
+  "name": "justup-swa-api-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SWA-managed Functions proxy to APIM (same-origin /api for cookies)",
+  "dependencies": {}
+}

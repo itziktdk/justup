@@ -63,14 +63,39 @@ while IFS= read -r asset; do
   esac
 done < <(echo "$INDEX" | grep -oE '(src|href)="(/assets/[^"]+)"' | sed -E 's/.*="(\/[^"]+)"/\1/' | sort -u)
 
+echo "SWA /api proxy health (JSON)"
+curl -fsS --connect-timeout 15 --max-time 30 "${SWA_URL}/api/v1/health" -H "Accept: application/json" | head -c 400
+echo ""
+
+echo "SWA /api signup probe (JSON, expect 4xx not HTML/405)"
+CODE=$(curl -sS -o /tmp/swa-signup.json -w "%{http_code}" --connect-timeout 15 --max-time 30 \
+  -X POST "${SWA_URL}/api/v1/auth/signup" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"smoke@test.local","password":"short","displayName":"x"}' || echo "000")
+if head -c 20 /tmp/swa-signup.json | grep -qi '<!doctype html'; then
+  echo "::error::SWA /api/v1/auth/signup returned HTML"
+  head -5 /tmp/swa-signup.json
+  exit 1
+fi
+if [ "$CODE" = "405" ]; then
+  echo "::error::SWA /api/v1/auth/signup returned HTTP 405"
+  exit 1
+fi
+echo "signup probe HTTP $CODE (body $(wc -c </tmp/swa-signup.json) bytes)"
+
 if [ -n "$GATEWAY" ]; then
   GATEWAY="${GATEWAY%/}"
   ORIGIN="$SWA_URL"
   echo "APIM CORS smoke (justup-web) origin=$ORIGIN"
-  curl -fsS -X OPTIONS "${GATEWAY}/api/v1/health" \
+  KEY=$(az apim subscription show -g "${AZURE_RG:-rg-justup-prod}" --service-name apim-justup-prod -n justup-prod-sub --query primaryKey -o tsv 2>/dev/null || true)
+  CURL_APIM=(--connect-timeout 15 --max-time 30 -fsS)
+  if [ -n "$KEY" ]; then
+    CURL_APIM+=(-H "Ocp-Apim-Subscription-Key: $KEY")
+  fi
+  curl "${CURL_APIM[@]}" -X OPTIONS "${GATEWAY}/api/v1/health" \
     -H "Origin: ${ORIGIN}" \
     -H "Access-Control-Request-Method: GET" | head -c 200 || true
-  curl -fsS "${GATEWAY}/api/v1/health" -H "Origin: ${ORIGIN}"
+  curl "${CURL_APIM[@]}" "${GATEWAY}/api/v1/health" -H "Origin: ${ORIGIN}"
   echo ""
 fi
 
