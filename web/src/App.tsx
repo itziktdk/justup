@@ -9,6 +9,7 @@ import { CommandPalette } from './command'
 const TITLES: Record<string, string> = {
   welcome: 'פתיחה',
   signup: 'התחלה',
+  login: 'כניסה',
   provision: 'הקמה',
   chat: 'שיחה',
   assistants: 'עוזרים',
@@ -36,7 +37,7 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    const open = new Set(['welcome', 'signup', 'provision'])
+    const open = new Set(['welcome', 'signup', 'login', 'provision'])
     if (state.stage !== 'ready' && !open.has(route.name)) go(state.stage === 'provisioning' ? '/provision' : '/welcome')
     if (state.stage === 'new' && route.name === 'provision') go('/signup')
     if (state.stage === 'ready' && (route.name === 'signup' || route.name === 'provision')) go('/chat')
@@ -57,17 +58,19 @@ export function App() {
     heading.focus()
   }, [route.name, route.section])
 
-  const bare = route.name === 'welcome' || route.name === 'signup' || route.name === 'provision'
+  const bare = route.name === 'welcome' || route.name === 'signup' || route.name === 'login' || route.name === 'provision'
 
   return (
     <div className="app">
       <a className="skip" href="#main">
         דילוג לתוכן
       </a>
-      <div className="demo-bar">
-        <span className="demo-dot" aria-hidden="true" />
-        הדגמה · אין חיבור אמיתי
-      </div>
+      {state.demo ? (
+        <div className="demo-bar">
+          <span className="demo-dot" aria-hidden="true" />
+          הדגמה · אין חיבור אמיתי
+        </div>
+      ) : null}
       {bare ? <Onboarding route={route} /> : <Shell route={route} />}
       <Toasts />
       <ConfirmDialog />

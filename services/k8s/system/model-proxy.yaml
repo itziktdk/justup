@@ -1,0 +1,60 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: model-proxy
+  namespace: justup-system
+  annotations:
+    azure.workload.identity/client-id: __MODEL_PROXY_CLIENT_ID__
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-proxy
+  namespace: justup-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: model-proxy
+  template:
+    metadata:
+      labels:
+        app: model-proxy
+        azure.workload.identity/use: 'true'
+    spec:
+      serviceAccountName: model-proxy
+      containers:
+        - name: proxy
+          image: __ACR__/justup-model-proxy:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: AOAI_ENDPOINT
+              value: __AOAI_ENDPOINT__
+            - name: AOAI_DEPLOYMENT
+              value: gpt-4.1-mini
+            - name: AZURE_TENANT_ID
+              value: __AZURE_TENANT_ID__
+            - name: AZURE_CLIENT_ID
+              value: __MODEL_PROXY_CLIENT_ID__
+            - name: AZURE_FEDERATED_TOKEN_FILE
+              value: /var/run/secrets/azure/tokens/azure-identity-token
+          resources:
+            requests:
+              memory: 128Mi
+              cpu: 100m
+            limits:
+              memory: 512Mi
+              cpu: 500m
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: model-proxy
+  namespace: justup-system
+spec:
+  selector:
+    app: model-proxy
+  ports:
+    - port: 8080
+      targetPort: 8080

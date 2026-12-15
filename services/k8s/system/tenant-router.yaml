@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tenant-router
+  namespace: justup-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tenant-router
+  template:
+    metadata:
+      labels:
+        app: tenant-router
+    spec:
+      containers:
+        - name: router
+          image: __ACR__/justup-tenant-router:latest
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              memory: 64Mi
+              cpu: 50m
+            limits:
+              memory: 256Mi
+              cpu: 250m
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tenant-router
+  namespace: justup-system
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-internal: 'true'
+spec:
+  type: LoadBalancer
+  selector:
+    app: tenant-router
+  ports:
+    - port: 8080
+      targetPort: 8080

@@ -1,0 +1,67 @@
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import pg from 'pg'
+
+const { Pool } = pg
+
+export const dbEnabled = process.env.DATABASE_ENABLED === 'true'
+
+let pool: pg.Pool | null = null
+
+export function getPool(): pg.Pool {
+  if (!dbEnabled) {
+    throw new Error('Database not configured')
+  }
+  if (!pool) {
+    const host = process.env.POSTGRES_HOST
+    const user = process.env.POSTGRES_USER ?? 'justupadmin'
+    const password = process.env.POSTGRES_PASSWORD
+    const database = process.env.POSTGRES_DB ?? 'justup'
+    if (!host || !password) {
+      throw new Error('POSTGRES_HOST and POSTGRES_PASSWORD are required')
+    }
+    pool = new Pool({
+      host,
+      user,
+      password,
+      database,
+      port: Number(process.env.POSTGRES_PORT ?? 5432),
+      ssl: process.env.POSTGRES_SSL === 'true' ? { rejectUnauthorized: true } : false,
+      max: 10,
+    })
+  }
+  return pool
+}
+
+export async function migrate(): Promise<void> {
+  if (!dbEnabled) {
+    console.log('db: skipped migrations (DATABASE_ENABLED is not true)')
+    return
+  }
+  const client = await getPool().connect()
+  try {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const sqlPath = join(here, '../migrations/001_init.sql')
+    const sql = readFileSync(sqlPath, 'utf8')
+    await client.query('BEGIN')
+    for (const mig of ['001_init', '002_tenant_meta'] as const) {
+      const existing = await client.query<{ id: string }>('SELECT id FROM schema_migrations WHERE id = $1', [mig])
+      if (existing.rowCount) continue
+      if (mig === '001_init') {
+        await client.query(sql)
+      } else {
+        const sql2 = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../migrations/002_tenant_meta.sql'), 'utf8')
+        await client.query(sql2)
+      }
+      await client.query('INSERT INTO schema_migrations (id) VALUES ($1)', [mig])
+    }
+    await client.query('COMMIT')
+    console.log('db: migrations up to date')
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
+}

@@ -1,13 +1,14 @@
 param resourceGroupName string
 param alertEmail string
 param startDate string
+param monthlyAmount int = 450
 
 resource budget 'Microsoft.Consumption/budgets@2024-08-01' = {
   name: 'budget-justup-prod'
   scope: resourceGroup()
   properties: {
     category: 'Cost'
-    amount: 150
+    amount: monthlyAmount
     timeGrain: 'Monthly'
     timePeriod: {
       startDate: startDate

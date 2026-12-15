@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react'
 import { boot } from './boot'
+import { apiConfigured } from './lib/api'
+import { fetchMe } from './lib/auth-api'
 import { blankState, demoState, freshReady, provisioningState } from './data'
 import type { Assistant, KbFile, Message, Plan, State, Telegram, Theme, ThreadMsg, Tone } from './types'
 
@@ -7,6 +9,8 @@ const KEY = 'justup-v2'
 
 export type Action =
   | { type: 'signup'; firstName: string; email: string }
+  | { type: 'hydrate-account'; user: { id: string; firstName: string; email: string }; assistants: import('./lib/auth-api').ApiAssistant[] }
+  | { type: 'set-account-id'; assistantId: string }
   | { type: 'provisioned' }
   | { type: 'enter-demo' }
   | { type: 'sign-out' }
@@ -20,6 +24,7 @@ export type Action =
   | { type: 'tone'; id: string; tone: Tone }
   | { type: 'create'; assistant: Assistant }
   | { type: 'add-message'; message: Message }
+  | { type: 'replace-thread'; assistantId: string; messages: Message[] }
   | { type: 'delete-message'; id: string }
   | { type: 'clear-thread'; assistantId: string }
   | { type: 'usage'; id: string; amount: number }
@@ -44,7 +49,50 @@ function reduce(state: State, action: Action): State {
         theme: state.theme,
         motion: state.motion,
         stage: 'provisioning',
+        demo: false,
         user: { firstName: action.firstName.trim(), email: action.email.trim() },
+      }
+    case 'hydrate-account': {
+      const assistants = action.assistants.map((row) => ({
+        id: row.id,
+        name: row.name,
+        personaId: row.personaId ?? 'personal',
+        persona: row.persona ?? 'עוזר אישי',
+        palette: (row.palette as Assistant['palette']) ?? 'blue',
+        tone: (row.tone as Tone) ?? 'warm',
+        skills: (row.skills as Assistant['skills']) ?? ['calendar', 'docs', 'mail'],
+        status: (row.status === 'active' || row.status === 'ready' ? 'active' : row.status) as Assistant['status'],
+        kind: (row.kind as Assistant['kind']) ?? 'personal',
+        subtitle: row.subtitle ?? 'עוזר אישי',
+      }))
+      const stage =
+        assistants.some((a) => a.status === 'active') || assistants.length === 0 ? 'ready' : 'provisioning'
+      return {
+        ...state,
+        demo: false,
+        stage,
+        user: { firstName: action.user.firstName, email: action.user.email },
+        assistants: assistants.length ? assistants : state.assistants,
+        activeId: assistants[0]?.id ?? state.activeId,
+        usage: assistants.reduce(
+          (acc, a) => ({ ...acc, [a.id]: state.usage[a.id] ?? { used: 0, cap: 300000 } }),
+          state.usage,
+        ),
+      }
+    }
+    case 'set-account-id':
+      return {
+        ...state,
+        assistants: state.assistants.map((item) =>
+          item.id === 'noam-new' ? { ...item, id: action.assistantId } : item,
+        ),
+        activeId: state.activeId === 'noam-new' ? action.assistantId : state.activeId,
+        usage: state.usage['noam-new']
+          ? { ...state.usage, [action.assistantId]: state.usage['noam-new'] }
+          : state.usage,
+        messages: state.messages.map((m) =>
+          m.assistantId === 'noam-new' ? { ...m, assistantId: action.assistantId } : m,
+        ),
       }
     case 'provisioned': {
       const assistant = state.assistants[0] ?? {
@@ -72,7 +120,7 @@ function reduce(state: State, action: Action): State {
     case 'enter-demo':
       return { ...demoState(), theme: state.theme, motion: state.motion }
     case 'sign-out':
-      return { ...blankState(), theme: state.theme, motion: state.motion }
+      return { ...blankState(), theme: state.theme, motion: state.motion, demo: false }
     case 'theme':
       return { ...state, theme: action.theme }
     case 'motion':
@@ -100,6 +148,14 @@ function reduce(state: State, action: Action): State {
       }
     case 'add-message':
       return { ...state, messages: [...state.messages, action.message] }
+    case 'replace-thread':
+      return {
+        ...state,
+        messages: [
+          ...state.messages.filter((item) => item.assistantId !== action.assistantId),
+          ...action.messages,
+        ],
+      }
     case 'delete-message':
       return { ...state, messages: state.messages.filter((item) => item.id !== action.id) }
     case 'clear-thread':
@@ -204,8 +260,20 @@ export function Provider({ children }: { children: ReactNode }) {
   const [modal, setModal] = useState<Modal | null>(null)
 
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(persistable(state)))
+    if (!state.demo) localStorage.setItem(KEY, JSON.stringify(persistable(state)))
   }, [state])
+
+  useEffect(() => {
+    if (!apiConfigured() || boot.entry) return
+    void (async () => {
+      try {
+        const me = await fetchMe()
+        if (me?.user) dispatch({ type: 'hydrate-account', user: me.user, assistants: me.assistants })
+      } catch {
+        // offline or API not ready
+      }
+    })()
+  }, [])
 
   useEffect(() => {
     const apply = () => {

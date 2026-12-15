@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { greeting, paletteOf, PROMPTS, replyFor, SAMPLE_NOTE, TONES, uid } from '../data'
 import { apiConfigured, sendChat } from '../lib/api'
+import { fetchMessages, saveMessage, sendTenantChat } from '../lib/auth-api'
 import { Icon } from '../icons'
 import { Markdown } from '../markdown'
 import { capped, useStore } from '../store'
@@ -78,6 +79,25 @@ export function Chat() {
   }, [state.born, dispatch])
 
   useEffect(() => {
+    if (state.demo || !assistant || !apiConfigured()) return
+    void (async () => {
+      const rows = await fetchMessages(assistant.id)
+      if (!rows.length) return
+      dispatch({
+        type: 'replace-thread',
+        assistantId: assistant.id,
+        messages: rows.map((row) => ({
+          id: row.id,
+          assistantId: assistant.id,
+          role: row.role as Message['role'],
+          text: row.content,
+        })),
+      })
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assistant?.id, state.demo])
+
+  useEffect(() => {
     if (!assistant || messages.length || state.greeted[assistant.id]) return
     if (greetedOnce.current === assistant.id) return
     greetedOnce.current = assistant.id
@@ -123,16 +143,17 @@ export function Chat() {
     setStreaming(false)
     const finalText = shown.trim()
     if (finalText) {
-      dispatch({
-        type: 'add-message',
-        message: {
-          id: uid(),
-          assistantId: assistant.id,
-          role: 'assistant',
-          text: finalText,
-          card: stopRef.current ? undefined : card,
-        },
-      })
+      const assistantMessage: Message = {
+        id: uid(),
+        assistantId: assistant.id,
+        role: 'assistant',
+        text: finalText,
+        card: stopRef.current ? undefined : card,
+      }
+      dispatch({ type: 'add-message', message: assistantMessage })
+      if (!state.demo && apiConfigured()) {
+        void saveMessage(assistant.id, 'assistant', finalText)
+      }
       dispatch({ type: 'usage', id: assistant.id, amount: Math.max(400, Math.round(finalText.length * 1.7)) })
     }
     setAnnounce(`התקבלה תשובה מ${assistant.name}`)
@@ -147,10 +168,17 @@ export function Chat() {
     setDraft('')
     setAttachment(null)
     setAttachOpen(false)
-    dispatch({
-      type: 'add-message',
-      message: { id: uid(), assistantId: assistant.id, role: 'user', text: clean || 'קובץ מצורף', attachment: file ?? undefined },
-    })
+    const userMessage: Message = {
+      id: uid(),
+      assistantId: assistant.id,
+      role: 'user',
+      text: clean || 'קובץ מצורף',
+      attachment: file ?? undefined,
+    }
+    dispatch({ type: 'add-message', message: userMessage })
+    if (!state.demo && apiConfigured() && clean) {
+      void saveMessage(assistant.id, 'user', clean)
+    }
     dispatch({ type: 'usage', id: assistant.id, amount: Math.max(200, clean.length * 2) })
     if (assistant.status === 'sleeping') dispatch({ type: 'status', id: assistant.id, status: 'active' })
     const result = replyFor({
@@ -162,7 +190,7 @@ export function Chat() {
     })
     if (result.renameTo) dispatch({ type: 'rename', id: assistant.id, name: result.renameTo })
     if (result.clearAwaiting) dispatch({ type: 'awaiting', value: false })
-    if (apiConfigured() && !file && clean) {
+    if (apiConfigured() && !state.demo && !file && clean) {
       const history = [
         ...messages.map((m) => ({
           role: m.role as 'user' | 'assistant',
@@ -171,16 +199,24 @@ export function Chat() {
         { role: 'user' as const, content: clean },
       ]
       try {
-        const apiResult = await sendChat(history)
-        if (apiResult?.reply) {
-          await runAssistant(apiResult.reply)
-          if (apiResult.usage?.total_tokens) {
-            dispatch({ type: 'usage', id: assistant.id, amount: apiResult.usage.total_tokens })
-          }
+        const tenantResult = await sendTenantChat(assistant.id, history)
+        if (tenantResult.reply) {
+          await runAssistant(tenantResult.reply)
           return
         }
       } catch {
-        toast('שגיאה בשער ה-API — מציגים תשובת הדגמה')
+        try {
+          const apiResult = await sendChat(history)
+          if (apiResult?.reply) {
+            await runAssistant(apiResult.reply)
+            if (apiResult.usage?.total_tokens) {
+              dispatch({ type: 'usage', id: assistant.id, amount: apiResult.usage.total_tokens })
+            }
+            return
+          }
+        } catch {
+          toast('שגיאה בשער ה-API — מציגים תשובת הדגמה')
+        }
       }
     }
     await runAssistant(result.text, result.card)
