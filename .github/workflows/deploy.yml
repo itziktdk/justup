@@ -144,6 +144,17 @@ jobs:
       - name: Deploy Postgres + AKS (Kata pool)
         run: |
           set -euo pipefail
+          DEPLOY_NAME="justup-data-aks-${{ github.run_number }}"
+          if az aks show -g "$AZURE_RG" -n aks-justup-prod-we -o none 2>/dev/null; then
+            echo "AKS aks-justup-prod-we exists — Postgres-only pass (skip AKS SKU loop)"
+            az deployment group create \
+              --resource-group "$AZURE_RG" \
+              --template-file infra/main.bicep \
+              --parameters infra/main.bicepparam \
+              --parameters deployContainerApp=false deployApim=false deployBudget=false deployPostgres=true deployAks=false acrSku=Premium \
+              --name "$DEPLOY_NAME"
+            exit 0
+          fi
           VM_SIZE="Standard_D8as_v6"
           for try in "$VM_SIZE" "Standard_D8ads_v6" "Standard_D8as_v5"; do
             if az deployment group create \
@@ -151,7 +162,7 @@ jobs:
               --template-file infra/main.bicep \
               --parameters infra/main.bicepparam \
               --parameters deployContainerApp=false deployApim=false deployBudget=false deployPostgres=true deployAks=true acrSku=Premium tenantPoolVmSize="$try" \
-              --name "justup-data-aks-${{ github.run_number }}"; then
+              --name "$DEPLOY_NAME"; then
               echo "AKS tenant pool SKU: $try"
               exit 0
             fi

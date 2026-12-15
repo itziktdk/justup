@@ -189,7 +189,6 @@ module aks 'modules/aks.bicep' = if (deployAks) {
     prefix: prefix
     tags: tags
     aksSubnetId: network.outputs.aksSubnetId
-    vnetId: network.outputs.vnetId
     logAnalyticsId: monitoring.outputs.logAnalyticsId
     acrName: acr.outputs.acrName
     tenantPoolVmSize: tenantPoolVmSize
