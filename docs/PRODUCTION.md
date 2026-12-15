@@ -2,7 +2,7 @@
 
 ## Architecture
 - **Public entry:** Azure API Management (`Developer`, External VNet) in `rg-justup-prod` / `westeurope`
-- **API compute:** Azure Container Apps on **internal** Container Apps Environment (`cae-justup-prod`) in `snet-cae`; ingress is VNet-only; private DNS zone for the CAE default domain (wildcard A → CAE static IP) linked to the hub VNet so APIM resolves `ca-justup-api.internal.<cae-domain>`
+- **API compute:** Azure Container Apps on an **internal-only** CAE (`cae-justup-prod`, no public env endpoint) in `snet-cae`. The app uses **external ingress** on that environment so it is published on the internal load balancer (reachable from the VNet/APIM, not from the public internet). Private DNS (wildcard A → CAE static IP) resolves `<app>.<cae-domain>` inside the VNet.
 - **Clients:** Browsers hit APIM product `justup-web` (SWA origin CORS, IP rate/quota limits, no subscription key). CI and server integrations use product `justup-product` with `justup-prod-sub` subscription key (OpenAI + API).
 - **ACR:** **Premium** (~$50/mo) — required here because the registry has private endpoint connections and retention policy enabled (SKU cannot downgrade to Basic without removing those). Public pull still works for ACA managed identity; admin disabled.
 - **AI:** Azure OpenAI `gpt-4.1-mini` (typically `swedencentral`) via private endpoint; APIM OpenAI path uses managed identity and token-limit policies.
