@@ -355,6 +355,11 @@ jobs:
         env:
           APIM_GATEWAY_URL: ${{ steps.out.outputs.gateway_url }}
         run: bash infra/scripts/register-apicenter.sh
+      - name: Link justup-api on SWA APIM product
+        run: |
+          set -euo pipefail
+          chmod +x infra/scripts/link-swa-apim-api.sh
+          bash infra/scripts/link-swa-apim-api.sh
 
   smoke:
     needs: deploy-apim
@@ -466,18 +471,6 @@ jobs:
             exit 1
           fi
           test -f dist/staticwebapp.config.json
-      - name: Rotate leaked APIM subscription keys
-        id: apim_key
-        env:
-          GATEWAY: ${{ needs.deploy-apim.outputs.gateway_url }}
-          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-        run: |
-          set -euo pipefail
-          chmod +x infra/scripts/apim-subscription-key.sh
-          KEY=$(bash infra/scripts/apim-subscription-key.sh regenerate)
-          echo "::add-mask::$KEY"
-          az staticwebapp appsettings set -n swa-justup-prod -g "$AZURE_RG" \
-            --setting-names "APIM_GATEWAY_URL=${GATEWAY}" "APIM_SUBSCRIPTION_KEY=${KEY}" >/dev/null
       - id: swa
         run: |
           TOKEN=$(az staticwebapp secrets list --name swa-justup-prod --resource-group "$AZURE_RG" --query "properties.apiKey" -o tsv)
@@ -494,7 +487,7 @@ jobs:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           action: upload
           app_location: web/dist
-          api_location: staticwebapp-api
+          api_location: ""
           output_location: ""
           skip_app_build: true
 

@@ -266,6 +266,22 @@ module apim 'modules/apim.bicep' = if (deployApim) {
   ]
 }
 
+resource swaForLink 'Microsoft.Web/staticSites@2023-12-01' existing = if (deployApim) {
+  name: staticWeb.outputs.staticWebAppName
+}
+
+resource swaApimLinkedBackend 'Microsoft.Web/staticSites/linkedBackends@2023-12-01' = if (deployApim) {
+  parent: swaForLink
+  name: 'apim'
+  properties: {
+    backendResourceId: apim!.outputs.apimResourceId
+    region: location
+  }
+  dependsOn: [
+    apim
+  ]
+}
+
 module apiCenter 'modules/api-center.bicep' = if (deployApim && deployApiCenter) {
   name: 'api-center'
   params: {
