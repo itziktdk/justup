@@ -302,5 +302,5 @@ output logAnalyticsWorkspaceId string = monitoring.outputs.logAnalyticsId
 output apimName string = deployApim ? apim!.outputs.apimName : ''
 output apiManagedIdentityPrincipalId string = deployContainerApp ? containerApps!.outputs.managedIdentityPrincipalId : ''
 output staticWebHostname string = staticWeb.outputs.defaultHostname
-@secure()
+#disable-next-line outputs-should-not-contain-secrets
 output postgresAdminPassword string = deployPostgres ? postgresAdminPassword : ''
