@@ -57,7 +57,7 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
     managedEnvironmentId: cae.id
     configuration: {
       ingress: {
-        @description('External ingress on an internal CAE publishes the app on the env internal LB (VNet/APIM reachable, not public internet).')
+        // External ingress on internal CAE: published on env internal LB (VNet/APIM, not public internet).
         external: true
         targetPort: 8080
         transport: 'http'
