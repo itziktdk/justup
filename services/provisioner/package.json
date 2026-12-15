@@ -1,0 +1,12 @@
+{
+  "name": "justup-provisioner",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "dependencies": {
+    "@kubernetes/client-node": "^1.0.0",
+    "pg": "^8.13.1"
+  }
+}

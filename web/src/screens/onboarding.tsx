@@ -350,6 +350,25 @@ function Provision() {
     return () => window.clearTimeout(timer)
   }, [step, done])
 
+  useEffect(() => {
+    if (!apiConfigured() || state.demo || !assistantId) return
+    let stop = false
+    void (async () => {
+      const { fetchTenantStatus } = await import('../lib/auth-api')
+      for (let i = 0; i < 90 && !stop; i += 1) {
+        const status = await fetchTenantStatus(assistantId)
+        if (status?.tenant?.status === 'ready') {
+          setStep(STAGES.length - 1)
+          break
+        }
+        await new Promise((r) => window.setTimeout(r, 4000))
+      }
+    })()
+    return () => {
+      stop = true
+    }
+  }, [assistantId, state.demo])
+
   async function finish() {
     if (apiConfigured() && assistantId && !state.demo) {
       const { markAssistantReady } = await import('../lib/auth-api')

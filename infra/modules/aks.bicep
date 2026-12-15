@@ -5,6 +5,7 @@ param tags object
 param aksSubnetId string
 param logAnalyticsId string
 param acrName string
+param tenantPoolVmSize string = 'Standard_D8as_v6'
 
 var clusterName = 'aks-${prefix}-prod-we'
 
@@ -39,7 +40,7 @@ resource aks 'Microsoft.ContainerService/managedClusters@2024-09-01' = {
       {
         name: 'tenantkata'
         mode: 'User'
-        vmSize: 'Standard_D8as_v6'
+        vmSize: tenantPoolVmSize
         count: 1
         minCount: 1
         maxCount: 2

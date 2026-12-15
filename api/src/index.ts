@@ -7,6 +7,8 @@ import { registerAuthRoutes } from './auth.js'
 import { registerAssistantRoutes } from './assistants.js'
 import { dbEnabled, migrate } from './db.js'
 import { registerMessageRoutes } from './messages.js'
+import { registerTenantChatRoutes } from './tenant-chat.js'
+import { registerChannelRoutes } from './channels.js'
 
 const API_VERSION = '1.0.0'
 const BUILD_SHA = process.env.GITHUB_SHA?.slice(0, 7) ?? 'local'
@@ -59,6 +61,8 @@ api.get('/v1/version', (c) =>
 registerAuthRoutes(api)
 registerAssistantRoutes(api)
 registerMessageRoutes(api)
+registerTenantChatRoutes(api)
+registerChannelRoutes(api)
 
 api.post('/v1/chat', async (c) => {
   if (!openAiEndpoint) {

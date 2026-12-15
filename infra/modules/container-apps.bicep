@@ -14,6 +14,7 @@ param keyVaultName string = ''
 param postgresHost string = ''
 param postgresDatabase string = 'justup'
 param enableDatabase bool = false
+param tenantRouterUrl string = ''
 
 var caeName = 'cae-${prefix}-prod'
 var keyVaultBaseUrl = 'https://${keyVaultName}${environment().suffixes.keyvaultDns}/secrets/'
@@ -154,6 +155,14 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
                   {
                     name: 'COOKIE_SECURE'
                     value: 'true'
+                  }
+                ]
+              : [],
+            !empty(tenantRouterUrl)
+              ? [
+                  {
+                    name: 'TENANT_ROUTER_URL'
+                    value: tenantRouterUrl
                   }
                 ]
               : []

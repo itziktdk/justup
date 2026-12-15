@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { greeting, paletteOf, PROMPTS, replyFor, SAMPLE_NOTE, TONES, uid } from '../data'
 import { apiConfigured, sendChat } from '../lib/api'
-import { fetchMessages, saveMessage } from '../lib/auth-api'
+import { fetchMessages, saveMessage, sendTenantChat } from '../lib/auth-api'
 import { Icon } from '../icons'
 import { Markdown } from '../markdown'
 import { capped, useStore } from '../store'
@@ -199,16 +199,24 @@ export function Chat() {
         { role: 'user' as const, content: clean },
       ]
       try {
-        const apiResult = await sendChat(history)
-        if (apiResult?.reply) {
-          await runAssistant(apiResult.reply)
-          if (apiResult.usage?.total_tokens) {
-            dispatch({ type: 'usage', id: assistant.id, amount: apiResult.usage.total_tokens })
-          }
+        const tenantResult = await sendTenantChat(assistant.id, history)
+        if (tenantResult.reply) {
+          await runAssistant(tenantResult.reply)
           return
         }
       } catch {
-        toast('שגיאה בשער ה-API — מציגים תשובת הדגמה')
+        try {
+          const apiResult = await sendChat(history)
+          if (apiResult?.reply) {
+            await runAssistant(apiResult.reply)
+            if (apiResult.usage?.total_tokens) {
+              dispatch({ type: 'usage', id: assistant.id, amount: apiResult.usage.total_tokens })
+            }
+            return
+          }
+        } catch {
+          toast('שגיאה בשער ה-API — מציגים תשובת הדגמה')
+        }
       }
     }
     await runAssistant(result.text, result.card)

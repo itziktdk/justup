@@ -1,0 +1,9 @@
+{
+  "name": "justup-tenant-router",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "express": "^4.21.2",
+    "http-proxy": "^1.18.1"
+  }
+}

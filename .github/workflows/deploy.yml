@@ -9,6 +9,7 @@ on:
       - 'api/**'
       - 'openapi/**'
       - 'web/**'
+      - 'services/**'
       - '.github/workflows/deploy.yml'
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - 'api/**'
       - 'openapi/**'
       - 'web/**'
+      - 'services/**'
       - '.github/workflows/deploy.yml'
 
 permissions:
@@ -37,23 +39,38 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install Bicep (PR — no Azure OIDC on pull_request)
+        if: github.event_name == 'pull_request'
+        run: |
+          curl -fsSL -o /tmp/bicep https://github.com/azure/bicep/releases/download/v0.34.1/bicep-linux-x64
+          chmod +x /tmp/bicep
+          /tmp/bicep build infra/main.bicep
+          /tmp/bicep build infra/modules/aks.bicep
       - name: Azure login
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Bicep build
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         run: az bicep build --file infra/main.bicep
       - name: What-if
-        if: github.event_name == 'pull_request'
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         run: |
           az deployment group what-if \
             --resource-group "$AZURE_RG" \
             --template-file infra/main.bicep \
             --parameters infra/main.bicepparam \
-            --parameters deployContainerApp=true deployApim=true \
+            --parameters deployContainerApp=true deployApim=true deployPostgres=true deployAks=true \
             --no-pretty-print
+      - name: API typecheck
+        run: |
+          cd api && npm ci && npm run build
+      - name: Web build
+        run: |
+          cd web && npm ci && npm run build
 
   deploy-infra-bootstrap:
     if: github.ref == 'refs/heads/main'
@@ -111,6 +128,84 @@ jobs:
           LOGIN=$(az acr show -n "$ACR_NAME" -g "$AZURE_RG" --query loginServer -o tsv)
           echo "acr_login=$LOGIN" >> "$GITHUB_OUTPUT"
 
+  deploy-data-aks:
+    needs: deploy-infra-bootstrap
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy Postgres + AKS (Kata pool)
+        run: |
+          set -euo pipefail
+          VM_SIZE="Standard_D8as_v6"
+          for try in "$VM_SIZE" "Standard_D8ads_v6" "Standard_D8as_v5"; do
+            if az deployment group create \
+              --resource-group "$AZURE_RG" \
+              --template-file infra/main.bicep \
+              --parameters infra/main.bicepparam \
+              --parameters deployContainerApp=false deployApim=false deployBudget=false deployPostgres=true deployAks=true acrSku=Premium tenantPoolVmSize="$try" \
+              --name "justup-data-aks-${{ github.run_number }}"; then
+              echo "AKS tenant pool SKU: $try"
+              exit 0
+            fi
+            echo "::warning::AKS deploy failed with $try, trying next SKU"
+          done
+          exit 1
+
+  build-platform-images:
+    needs: deploy-data-aks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Build model-proxy, tenant-router, provisioner
+        run: |
+          set -euo pipefail
+          for ctx in model-proxy tenant-router provisioner; do
+            az acr build --registry "$ACR_NAME" \
+              --image "justup-${ctx}:${{ github.sha }}" \
+              --image "justup-${ctx}:latest" \
+              "services/${ctx}"
+          done
+
+  deploy-aks-platform:
+    needs: [deploy-data-aks, build-platform-images]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    outputs:
+      tenant_router_url: ${{ steps.platform.outputs.tenant_router_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - id: platform
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+        run: |
+          chmod +x infra/scripts/aks-platform-deploy.sh
+          bash infra/scripts/aks-platform-deploy.sh | tee /tmp/aks-platform.log
+          IP=$(grep -oE 'TENANT_ROUTER_URL=http://[0-9.]+:8080' /tmp/aks-platform.log | tail -1 | sed 's|TENANT_ROUTER_URL=||')
+          echo "tenant_router_url=$IP" >> "$GITHUB_OUTPUT"
+
   build-api:
     needs: deploy-infra-bootstrap
     if: github.ref == 'refs/heads/main'
@@ -133,7 +228,7 @@ jobs:
             api
 
   deploy-container:
-    needs: [deploy-infra-bootstrap, build-api]
+    needs: [deploy-infra-bootstrap, build-api, deploy-aks-platform]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
@@ -157,11 +252,12 @@ jobs:
               sleep 45
             fi
           fi
+          ROUTER="${{ needs.deploy-aks-platform.outputs.tenant_router_url }}"
           az deployment group create \
             --resource-group "$AZURE_RG" \
             --template-file infra/main.bicep \
             --parameters infra/main.bicepparam \
-            --parameters deployContainerApp=true deployApim=false deployBudget=false acrSku=Premium imageTag="${{ github.sha }}" \
+            --parameters deployContainerApp=true deployApim=false deployBudget=false deployPostgres=true deployAks=false acrSku=Premium imageTag="${{ github.sha }}" tenantRouterUrl="$ROUTER" \
             --name "justup-aca-${{ github.run_number }}"
       - name: Verify CAE private DNS
         run: bash infra/scripts/verify-cae-dns.sh
@@ -400,3 +496,28 @@ jobs:
         with:
           name: swa-ui-screenshots
           path: swa-screenshots/*.png
+
+  product-e2e:
+    needs: [smoke-web, deploy-web]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Playwright S1 + full product E2E
+        env:
+          SWA_URL: ${{ needs.deploy-web.outputs.swa_url }}
+        run: |
+          set -euo pipefail
+          mkdir -p /opt/cursor/artifacts
+          cd web
+          npm ci
+          npx playwright install chromium --with-deps
+          npx playwright test e2e/s1-auth-prod.spec.ts e2e/product-prod.spec.ts --config=playwright.prod.config.ts
+      - name: Upload E2E screenshots
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: product-e2e-screenshots
+          path: /opt/cursor/artifacts/*.png

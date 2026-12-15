@@ -61,3 +61,30 @@ export async function saveMessage(assistantId: string, role: string, content: st
     body: JSON.stringify({ role, content }),
   })
 }
+
+export async function fetchTenantStatus(assistantId: string) {
+  const res = await apiFetch(`/api/v1/assistants/${assistantId}/tenant`)
+  if (!res.ok) return null
+  return res.json() as Promise<{ tenant: { status: string } }>
+}
+
+export async function sendTenantChat(assistantId: string, messages: { role: string; content: string }[]) {
+  const res = await apiFetch(`/api/v1/assistants/${assistantId}/chat`, {
+    method: 'POST',
+    body: JSON.stringify({ messages, stream: false }),
+  })
+  if (!res.ok) {
+    const detail = await res.text()
+    throw new Error(detail || `tenant chat ${res.status}`)
+  }
+  return res.json() as Promise<{ reply: string; source?: string }>
+}
+
+export async function linkTelegram(assistantId: string, botToken: string, botUsername?: string) {
+  const res = await apiFetch(`/api/v1/assistants/${assistantId}/channels/telegram`, {
+    method: 'PUT',
+    body: JSON.stringify({ botToken, botUsername }),
+  })
+  if (!res.ok) throw new Error(`telegram ${res.status}`)
+  return res.json()
+}

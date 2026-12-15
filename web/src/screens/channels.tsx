@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { linkCode } from '../data'
 import { Icon } from '../icons'
+import { apiConfigured } from '../lib/api'
+import { linkTelegram } from '../lib/auth-api'
 import { useStore } from '../store'
 import { cx } from '../ui'
 
@@ -19,7 +21,7 @@ export function Channels() {
     return () => window.clearInterval(timer)
   }, [telegram.status, telegram.expiresAt])
 
-  function acceptToken(value: string) {
+  async function acceptToken(value: string) {
     const clean = value.trim()
     if (clean.length < 8) {
       setError('הטוקן נראה קצר מדי. אפשר גם להשתמש בטוקן לדוגמה.')
@@ -27,6 +29,21 @@ export function Channels() {
     }
     setError('')
     setToken('')
+    const assistantId = state.activeId ?? state.assistants[0]?.id
+    if (apiConfigured() && !state.demo && assistantId && !clean.includes('DEMO')) {
+      try {
+        await linkTelegram(assistantId, clean)
+        dispatch({
+          type: 'telegram',
+          telegram: { status: 'connected', masked: `•••• ${clean.slice(-4)}`, bot: '', code: '', expiresAt: 0 },
+        })
+        toast('Telegram מקושר בחשבון')
+        return
+      } catch {
+        toast('לא הצלחנו לשמור את הטוקן. ננסה שוב.')
+        return
+      }
+    }
     dispatch({
       type: 'telegram',
       telegram: {
@@ -37,7 +54,7 @@ export function Channels() {
         expiresAt: Date.now() + 90_000,
       },
     })
-    toast('הטוקן נשאר במכשיר. הוא לא נשלח.')
+    toast(state.demo ? 'הטוקן נשאר במכשיר. הוא לא נשלח.' : 'שמרנו את הטוקן בצורה מוצפנת.')
   }
 
   const turn = telegram.status === 'code' ? left / 90 : 0

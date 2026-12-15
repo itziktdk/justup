@@ -45,13 +45,16 @@ export async function migrate(): Promise<void> {
     const sqlPath = join(here, '../migrations/001_init.sql')
     const sql = readFileSync(sqlPath, 'utf8')
     await client.query('BEGIN')
-    const existing = await client.query<{ id: string }>(
-      'SELECT id FROM schema_migrations WHERE id = $1',
-      ['001_init'],
-    )
-    if (!existing.rowCount) {
-      await client.query(sql)
-      await client.query('INSERT INTO schema_migrations (id) VALUES ($1)', ['001_init'])
+    for (const mig of ['001_init', '002_tenant_meta'] as const) {
+      const existing = await client.query<{ id: string }>('SELECT id FROM schema_migrations WHERE id = $1', [mig])
+      if (existing.rowCount) continue
+      if (mig === '001_init') {
+        await client.query(sql)
+      } else {
+        const sql2 = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../migrations/002_tenant_meta.sql'), 'utf8')
+        await client.query(sql2)
+      }
+      await client.query('INSERT INTO schema_migrations (id) VALUES ($1)', [mig])
     }
     await client.query('COMMIT')
     console.log('db: migrations up to date')

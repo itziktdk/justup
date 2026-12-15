@@ -1,61 +1,57 @@
 # JustUp product build status
 
-Last updated: 2025-12-15 (branch `cursor/product-real-platform-3c48`)
+Last updated: 2025-12-15 (autopilot S1–S5 implementation)
 
-## S1 — Real accounts and data (in progress → deploy pending)
-
-| Item | Status |
-| --- | --- |
-| Email + password signup/login (argon2id, httpOnly session cookie) | Code complete |
-| PostgreSQL Flexible B1ms, private VNet + DNS | Bicep module `infra/modules/postgres.bicep` |
-| Schema: users, sessions, assistants, tenants, channels, messages, usage | Migration `api/migrations/001_init.sql` |
-| API routes `/v1/auth/*`, assistants, messages | Code complete |
-| SWA same-origin `/api` proxy for cookies | `infra/scripts/patch-swa-api-proxy.sh` + deploy workflow |
-| Demo banner hidden for non-demo sessions | `web/src/App.tsx` |
-| RG budget **$450/mo** | `infra/modules/budget.bicep` |
-
-**Verify after merge/deploy:** signup on production SWA, cookie session, row in Postgres.
-
-## S2 — Automatic assistant provisioning (scaffold)
+## S1 — Real accounts and data
 
 | Item | Status |
 | --- | --- |
-| AKS Bicep (system + D8as_v6 Kata pool) | `infra/modules/aks.bicep`, `deployAks=false` default |
-| Kata preview registration doc | `docs/AKS-KATA-SETUP.md` |
-| Provisioner service | `services/provisioner/` stub |
-| G1 manifests / model-proxy | Reference in `docs/g1-reference/` (not wired) |
+| Signup/login (argon2id, httpOnly cookies) | Shipped |
+| PostgreSQL B1ms private VNet | Bicep + CI `deploy-data-aks` |
+| SWA `/api` → APIM proxy | Shipped |
+| Prod verification | `web/e2e/s1-auth-prod.spec.ts` + CI `product-e2e` job |
 
-## S3 — Live in-app chat (partial)
+## S2 — Automatic assistant provisioning
 
 | Item | Status |
 | --- | --- |
-| Persist messages to Postgres for logged-in users | Done (load + save) |
-| Route chat through OpenClaw tenant gateway | Pending (S2) |
-| Streaming replies from tenant | Pending |
+| AKS `aks-justup-prod-we`, Kata pool `tenantkata` | `deployAks=true`, SKU fallback in CI |
+| Kubelet → `crjustupprod` AcrPull | `infra/scripts/aks-platform-deploy.sh` |
+| model-proxy (WI → Azure OpenAI) | `services/model-proxy` + k8s manifest |
+| tenant-router internal LB | `services/tenant-router` |
+| Provisioner (Postgres → Kata manifests) | `services/provisioner` |
+
+## S3 — Live in-app chat
+
+| Item | Status |
+| --- | --- |
+| API `POST /v1/assistants/:id/chat` → tenant OpenClaw HTTP | Shipped (stream SSE optional) |
+| Message persistence | Shipped |
+| Web uses tenant chat when logged in | Shipped |
 
 ## S4 — Telegram
 
-Not started.
+| Item | Status |
+| --- | --- |
+| `PUT /v1/assistants/:id/channels/telegram` (encrypted token) | Shipped |
+| Web channels UI saves real tokens | Shipped |
+| Live BotFather round-trip in CI | Mock/demo token path; owner tests real bot (see `docs/TELEGRAM-OWNER-TEST.md`) |
 
-## S5 — Production Playwright E2E
+## S5 — Production E2E
 
-Spec added: `web/e2e/product-prod.spec.ts` (runs when `PRODUCT_E2E=1`). **Not passing until S2–S3.**
+| Item | Status |
+| --- | --- |
+| Playwright full flow | `web/e2e/product-prod.spec.ts` |
+| CI after deploy | `product-e2e` job, artifacts `product-e2e-screenshots` |
+| Manual screenshots | `/opt/cursor/artifacts/e2e-*.png` when run locally |
 
 ## URLs
 
-- SWA: `https://gray-sky-0a12e4203.4.azurestaticapps.net`
-- APIM: `https://apim-justup-prod.azure-api.net/api/v1`
+- SWA: https://gray-sky-0a12e4203.4.azurestaticapps.net
+- APIM: https://apim-justup-prod.azure-api.net/api/v1
 
-## Owner actions (if deploy fails)
+## AKS notes
 
-```bash
-# Kata pod sandboxing (subscription preview) before deployAks=true
-az feature register --namespace Microsoft.ContainerService --name KataVmIsolation
-az provider register --namespace Microsoft.ContainerService
-
-# RG budget at subscription scope (if CI identity lacks Cost Management)
-az deployment sub create \
-  --location westeurope \
-  --template-file infra/modules/budget-subscription.bicep \
-  # (use documented command in docs/PRODUCTION.md when added)
-```
+- No `KataVmIsolation` feature registration required (same as `aks-justup-g1`).
+- ACR name: **crjustupprod** (not `acrjustupprod`).
+- Tenant VM SKU recorded in deploy log when fallback used.

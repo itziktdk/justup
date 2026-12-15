@@ -42,8 +42,14 @@ param deployPostgres bool = true
 @secure()
 param postgresAdminPassword string = uniqueString(resourceGroup().id, prefix, 'pg-v1')
 
-@description('AKS with Kata tenant pool — requires preview registration; see docs/AKS-KATA-SETUP.md')
-param deployAks bool = false
+@description('AKS with Kata tenant pool (G1-proven KataVmIsolation on Azure Linux)')
+param deployAks bool = true
+
+@description('Tenant node pool VM SKU; CI may override on capacity errors')
+param tenantPoolVmSize string = 'Standard_D8as_v6'
+
+@description('Internal tenant-router ILB URL (set after aks-platform-deploy.sh)')
+param tenantRouterUrl string = ''
 
 @allowed([
   'Basic'
@@ -167,6 +173,7 @@ module containerApps 'modules/container-apps.bicep' = if (deployContainerApp) {
     postgresHost: deployPostgres ? postgres!.outputs.fqdn : ''
     postgresDatabase: deployPostgres ? postgres!.outputs.databaseName : 'justup'
     enableDatabase: deployPostgres
+    tenantRouterUrl: tenantRouterUrl
   }
   dependsOn: deployPostgres ? [
     postgres
@@ -194,6 +201,7 @@ module aks 'modules/aks.bicep' = if (deployAks) {
     aksSubnetId: network.outputs.aksSubnetId
     logAnalyticsId: monitoring.outputs.logAnalyticsId
     acrName: acr.outputs.acrName
+    tenantPoolVmSize: tenantPoolVmSize
   }
 }
 
