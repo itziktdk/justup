@@ -16,6 +16,7 @@ ENV GITHUB_SHA=$GITHUB_SHA
 COPY package.json package-lock.json* ./
 RUN npm ci --omit=dev 2>/dev/null || npm install --omit=dev
 COPY --from=build /app/dist ./dist
+COPY migrations ./migrations
 EXPOSE 8080
 USER node
 CMD ["node", "dist/index.js"]

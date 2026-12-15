@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { go } from '../route'
+import { logout } from '../lib/auth-api'
+import { apiConfigured } from '../lib/api'
 import { useStore } from '../store'
 import type { Motion, Theme } from '../types'
 import { cx } from '../ui'
@@ -94,6 +96,7 @@ export function Settings() {
                 danger: true,
               }).then((ok) => {
                 if (!ok) return
+                if (apiConfigured()) void logout()
                 dispatch({ type: 'sign-out' })
                 go('/welcome')
               })
@@ -111,6 +114,7 @@ export function Settings() {
                 confirm: 'יציאה',
               }).then((ok) => {
                 if (!ok) return
+                if (apiConfigured()) void logout()
                 dispatch({ type: 'sign-out' })
                 go('/welcome')
               })

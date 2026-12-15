@@ -1,7 +1,12 @@
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
+import { cors } from 'hono/cors'
 import { DefaultAzureCredential } from '@azure/identity'
 import appInsights from 'applicationinsights'
+import { registerAuthRoutes } from './auth.js'
+import { registerAssistantRoutes } from './assistants.js'
+import { dbEnabled, migrate } from './db.js'
+import { registerMessageRoutes } from './messages.js'
 
 const API_VERSION = '1.0.0'
 const BUILD_SHA = process.env.GITHUB_SHA?.slice(0, 7) ?? 'local'
@@ -22,10 +27,19 @@ type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
 const root = new Hono()
 const api = new Hono()
 
+api.use(
+  '/*',
+  cors({
+    origin: (origin) => origin ?? '*',
+    credentials: true,
+  }),
+)
+
 const healthPayload = () => ({
   status: 'ok',
   service: 'justup-api',
   time: new Date().toISOString(),
+  database: dbEnabled,
 })
 
 root.get('/health', (c) => c.json(healthPayload()))
@@ -38,8 +52,13 @@ api.get('/v1/version', (c) =>
     build: BUILD_SHA,
     deployment,
     openAiConfigured: Boolean(openAiEndpoint),
+    accountsEnabled: dbEnabled,
   }),
 )
+
+registerAuthRoutes(api)
+registerAssistantRoutes(api)
+registerMessageRoutes(api)
 
 api.post('/v1/chat', async (c) => {
   if (!openAiEndpoint) {
@@ -99,5 +118,7 @@ root.route('/api', api)
 root.route('/', api)
 
 const port = Number(process.env.PORT ?? 8080)
+
+await migrate()
 serve({ fetch: root.fetch, port })
-console.log(`justup-api listening on :${port}`)
+console.log(`justup-api listening on :${port} (db=${dbEnabled})`)

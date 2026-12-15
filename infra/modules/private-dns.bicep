@@ -101,3 +101,23 @@ output keyVaultDnsZoneId string = kvZone.id
 output acrDnsZoneId string = acrZone.id
 output acrDataDnsZoneId string = acrDataZone.id
 output containerAppsDnsZoneId string = caZone.id
+
+resource postgresZone 'Microsoft.Network/privateDnsZones@2020-06-01' = {
+  name: 'privatelink.postgres.database.azure.com'
+  location: 'global'
+  tags: tags
+}
+
+resource postgresLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = {
+  parent: postgresZone
+  name: 'link-${vnetName}'
+  location: 'global'
+  properties: {
+    virtualNetwork: {
+      id: vnet.id
+    }
+    registrationEnabled: false
+  }
+}
+
+output postgresDnsZoneId string = postgresZone.id

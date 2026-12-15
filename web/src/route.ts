@@ -6,6 +6,7 @@ export type { BusinessSection }
 export type RouteName =
   | 'welcome'
   | 'signup'
+  | 'login'
   | 'provision'
   | 'chat'
   | 'assistants'
@@ -26,6 +27,7 @@ export type Route = {
 const NAMES = new Set<RouteName>([
   'welcome',
   'signup',
+  'login',
   'provision',
   'chat',
   'assistants',

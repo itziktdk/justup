@@ -10,8 +10,13 @@ param openAiEndpoint string
 param openAiDeployment string
 param imageName string
 param imageTag string
+param keyVaultName string = ''
+param postgresHost string = ''
+param postgresDatabase string = 'justup'
+param enableDatabase bool = false
 
 var caeName = 'cae-${prefix}-prod'
+var keyVaultBaseUrl = 'https://${keyVaultName}${environment().suffixes.keyvaultDns}/secrets/'
 var appName = 'ca-${prefix}-api'
 var apiIdentityName = 'id-${prefix}-api-acr'
 
@@ -69,7 +74,20 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
           identity: apiIdentity.id
         }
       ]
-      secrets: []
+      secrets: enableDatabase
+        ? [
+            {
+              name: 'postgres-password'
+              keyVaultUrl: '${keyVaultBaseUrl}postgres-admin-password'
+              identity: 'system'
+            }
+            {
+              name: 'session-secret'
+              keyVaultUrl: '${keyVaultBaseUrl}session-hmac-secret'
+              identity: 'system'
+            }
+          ]
+        : []
     }
     template: {
       containers: [
@@ -80,32 +98,66 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
             cpu: json('0.5')
             memory: '1Gi'
           }
-          env: [
-            {
-              name: 'PORT'
-              value: '8080'
-            }
-            {
-              name: 'GITHUB_SHA'
-              value: imageTag
-            }
-            {
-              name: 'AZURE_OPENAI_ENDPOINT'
-              value: openAiEndpoint
-            }
-            {
-              name: 'AZURE_OPENAI_DEPLOYMENT'
-              value: openAiDeployment
-            }
-            {
-              name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
-              value: appInsightsConnectionString
-            }
-            {
-              name: 'NODE_ENV'
-              value: 'production'
-            }
-          ]
+          env: concat(
+            [
+              {
+                name: 'PORT'
+                value: '8080'
+              }
+              {
+                name: 'GITHUB_SHA'
+                value: imageTag
+              }
+              {
+                name: 'AZURE_OPENAI_ENDPOINT'
+                value: openAiEndpoint
+              }
+              {
+                name: 'AZURE_OPENAI_DEPLOYMENT'
+                value: openAiDeployment
+              }
+              {
+                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+                value: appInsightsConnectionString
+              }
+              {
+                name: 'NODE_ENV'
+                value: 'production'
+              }
+            ],
+            enableDatabase
+              ? [
+                  {
+                    name: 'DATABASE_ENABLED'
+                    value: 'true'
+                  }
+                  {
+                    name: 'POSTGRES_HOST'
+                    value: postgresHost
+                  }
+                  {
+                    name: 'POSTGRES_USER'
+                    value: 'justupadmin'
+                  }
+                  {
+                    name: 'POSTGRES_DB'
+                    value: postgresDatabase
+                  }
+                  {
+                    name: 'POSTGRES_PASSWORD'
+                    secretRef: 'postgres-password'
+                  }
+                  {
+                    name: 'SESSION_SECRET'
+                    secretRef: 'session-secret'
+                  }
+                  {
+                    name: 'COOKIE_SECURE'
+                    value: 'true'
+                  }
+                ]
+              : []
+          )
           probes: [
             {
               type: 'Startup'

@@ -34,6 +34,17 @@ param imageTag string = 'latest'
 
 param budgetStartDate string = '2025-12-01T00:00:00Z'
 
+param budgetMonthlyAmount int = 450
+
+@description('PostgreSQL Flexible Server (private VNet) for product data')
+param deployPostgres bool = true
+
+@secure()
+param postgresAdminPassword string = uniqueString(resourceGroup().id, prefix, 'pg-v1')
+
+@description('AKS with Kata tenant pool — requires preview registration; see docs/AKS-KATA-SETUP.md')
+param deployAks bool = false
+
 @allowed([
   'Basic'
   'Standard'
@@ -90,6 +101,27 @@ module keyVault 'modules/keyvault.bicep' = {
   }
 }
 
+module appSecrets 'modules/app-secrets.bicep' = if (deployPostgres) {
+  name: 'app-secrets'
+  params: {
+    keyVaultName: keyVault.outputs.keyVaultName
+    sessionSecret: uniqueString(resourceGroup().id, prefix, 'session-v1', subscription().subscriptionId)
+  }
+}
+
+module postgres 'modules/postgres.bicep' = if (deployPostgres) {
+  name: 'postgres'
+  params: {
+    location: location
+    prefix: prefix
+    tags: tags
+    postgresSubnetId: network.outputs.postgresSubnetId
+    postgresDnsZoneId: privateDns.outputs.postgresDnsZoneId
+    keyVaultName: keyVault.outputs.keyVaultName
+    adminPassword: postgresAdminPassword
+  }
+}
+
 module openAiPeNetwork 'modules/network-aoai.bicep' = if (aoaiLocation != location) {
   name: 'network-aoai'
   params: {
@@ -131,6 +163,37 @@ module containerApps 'modules/container-apps.bicep' = if (deployContainerApp) {
     openAiDeployment: aoaiDeploymentName
     imageName: 'justup-api'
     imageTag: imageTag
+    keyVaultName: keyVault.outputs.keyVaultName
+    postgresHost: deployPostgres ? postgres!.outputs.fqdn : ''
+    postgresDatabase: deployPostgres ? postgres!.outputs.databaseName : 'justup'
+    enableDatabase: deployPostgres
+  }
+  dependsOn: deployPostgres ? [
+    postgres
+    appSecrets
+  ] : []
+}
+
+module keyVaultApiAccess 'modules/keyvault-api-access.bicep' = if (deployContainerApp && deployPostgres) {
+  name: 'keyvault-api-access'
+  params: {
+    keyVaultName: keyVault.outputs.keyVaultName
+    apiPrincipalId: containerApps!.outputs.managedIdentityPrincipalId
+  }
+  dependsOn: [
+    containerApps
+  ]
+}
+
+module aks 'modules/aks.bicep' = if (deployAks) {
+  name: 'aks'
+  params: {
+    location: location
+    prefix: prefix
+    tags: tags
+    aksSubnetId: network.outputs.aksSubnetId
+    logAnalyticsId: monitoring.outputs.logAnalyticsId
+    acrName: acr.outputs.acrName
   }
 }
 
@@ -225,6 +288,7 @@ module budget 'modules/budget.bicep' = if (deployBudget) {
     resourceGroupName: resourceGroup().name
     alertEmail: alertEmail
     startDate: budgetStartDate
+    monthlyAmount: budgetMonthlyAmount
   }
 }
 

@@ -331,7 +331,8 @@ jobs:
           set -euo pipefail
           cd web
           npm ci
-          VITE_APIM_BASE_URL="$GATEWAY" npm run build
+          npm run build
+          bash ../infra/scripts/patch-swa-api-proxy.sh "$GATEWAY" public/staticwebapp.config.json dist/staticwebapp.config.json
           if grep -qE '/src/|\.tsx' dist/index.html || ! grep -qE 'src="/assets/[^"]+\.js"' dist/index.html; then
             echo "::error::dist/index.html is not a production Vite build"
             cat dist/index.html

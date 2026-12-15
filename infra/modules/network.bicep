@@ -135,6 +135,28 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' = {
           privateEndpointNetworkPolicies: 'Disabled'
         }
       }
+      {
+        name: 'snet-pgsql'
+        properties: {
+          addressPrefix: '10.0.8.0/28'
+          delegations: [
+            {
+              name: 'Microsoft.DBforPostgreSQL.flexibleServers'
+              properties: {
+                serviceName: 'Microsoft.DBforPostgreSQL/flexibleServers'
+              }
+            }
+          ]
+          privateEndpointNetworkPolicies: 'Disabled'
+        }
+      }
+      {
+        name: 'snet-aks'
+        properties: {
+          addressPrefix: '10.0.9.0/24'
+          privateEndpointNetworkPolicies: 'Disabled'
+        }
+      }
     ]
   }
 }
@@ -145,3 +167,5 @@ output apimSubnetId string = vnet.properties.subnets[0].id
 output caeSubnetId string = vnet.properties.subnets[1].id
 output peSubnetId string = vnet.properties.subnets[2].id
 output caeExtSubnetId string = vnet.properties.subnets[3].id
+output postgresSubnetId string = vnet.properties.subnets[4].id
+output aksSubnetId string = vnet.properties.subnets[5].id
