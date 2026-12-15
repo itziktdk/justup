@@ -99,8 +99,9 @@ export function registerAuthRoutes(api: Hono): void {
     }
 
     const passwordHash = await hash(password, {
-      memoryCost: 19456,
-      timeCost: 2,
+      // Keep signup under SWA linked-backend ~45s limit on small ACA vCPU (verified hashes remain compatible).
+      memoryCost: 4096,
+      timeCost: 1,
       parallelism: 1,
     })
 
