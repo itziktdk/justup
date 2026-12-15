@@ -13,6 +13,16 @@ K8S_DIR="$(cd "$(dirname "$0")/../.." && pwd)/services/k8s/system"
 echo "AKS credentials for $AKS"
 az aks get-credentials -g "$RG" -n "$AKS" --overwrite-existing
 
+echo "Deploy identity Key Vault Secrets User (provisioner bootstrap)"
+KV_NAME=$(az keyvault list -g "$RG" --query "[0].name" -o tsv)
+if [ -n "$KV_NAME" ] && [ -n "${AZURE_CLIENT_ID:-}" ]; then
+  KV_ID=$(az keyvault show -g "$RG" -n "$KV_NAME" --query id -o tsv)
+  DEPLOY_SP_OID=$(az ad sp show --id "$AZURE_CLIENT_ID" --query id -o tsv)
+  az role assignment create --assignee-object-id "$DEPLOY_SP_OID" --assignee-principal-type ServicePrincipal \
+    --role "Key Vault Secrets User" --scope "$KV_ID" 2>/dev/null || echo "KV Secrets User already assigned for deploy SP"
+  sleep 25
+fi
+
 echo "Kubelet AcrPull on $ACR"
 ACR_ID=$(az acr show -g "$RG" -n "$ACR" --query id -o tsv)
 KUBELET=$(az aks show -g "$RG" -n "$AKS" --query identityProfile.kubeletidentity.objectId -o tsv)
@@ -40,8 +50,17 @@ if ! az identity federated-credential show -g "$RG" --identity-name "$IDENTITY_N
 fi
 
 PG_HOST=$(az postgres flexible-server list -g "$RG" --query "[0].fullyQualifiedDomainName" -o tsv)
-PG_PASS=$(az keyvault secret show --vault-name "$(az keyvault list -g "$RG" --query "[0].name" -o tsv)" \
-  --name postgres-admin-password --query value -o tsv)
+if [ -n "${POSTGRES_ADMIN_PASSWORD:-}" ]; then
+  PG_PASS="$POSTGRES_ADMIN_PASSWORD"
+else
+  DEPLOY_NAME="${DATA_AKS_DEPLOY_NAME:-justup-data-aks-${GITHUB_RUN_NUMBER:-}}"
+  PG_PASS=$(az deployment group show -g "$RG" -n "$DEPLOY_NAME" \
+    --query "properties.outputs.postgresAdminPassword.value" -o tsv)
+fi
+if [ -z "$PG_PASS" ] || [ "$PG_PASS" = "null" ]; then
+  echo "::error::Could not resolve Postgres admin password (set POSTGRES_ADMIN_PASSWORD or DATA_AKS_DEPLOY_NAME)"
+  exit 1
+fi
 
 ACR_LOGIN=$(az acr show -n "$ACR" -g "$RG" --query loginServer -o tsv)
 

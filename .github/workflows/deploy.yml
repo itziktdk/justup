@@ -196,14 +196,32 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - id: pgpass
+        run: |
+          PASS=$(az deployment group show -g "$AZURE_RG" -n "justup-data-aks-${{ github.run_number }}" \
+            --query "properties.outputs.postgresAdminPassword.value" -o tsv)
+          if [ -z "$PASS" ] || [ "$PASS" = "null" ]; then
+            echo "::error::postgresAdminPassword missing from justup-data-aks deployment output"
+            exit 1
+          fi
+          echo "::add-mask::$PASS"
+          echo "password=$PASS" >> "$GITHUB_OUTPUT"
       - id: platform
         env:
           AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
           AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          POSTGRES_ADMIN_PASSWORD: ${{ steps.pgpass.outputs.password }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: |
           chmod +x infra/scripts/aks-platform-deploy.sh
-          bash infra/scripts/aks-platform-deploy.sh | tee /tmp/aks-platform.log
+          set -o pipefail
+          bash infra/scripts/aks-platform-deploy.sh 2>&1 | tee /tmp/aks-platform.log
           IP=$(grep -oE 'TENANT_ROUTER_URL=http://[0-9.]+:8080' /tmp/aks-platform.log | tail -1 | sed 's|TENANT_ROUTER_URL=||')
+          if [ -z "$IP" ]; then
+            echo "::error::tenant_router_url missing from aks-platform-deploy.sh"
+            exit 1
+          fi
           echo "tenant_router_url=$IP" >> "$GITHUB_OUTPUT"
 
   build-api:
