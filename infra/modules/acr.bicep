@@ -2,16 +2,22 @@ param location string
 param prefix string
 param tags object
 
+@allowed([
+  'Basic'
+  'Standard'
+  'Premium'
+])
+@description('Try Basic first; CI falls back if subscription policy blocks downgrade from Premium.')
+param sku string = 'Basic'
+
 var acrName = replace('cr${prefix}prod', '-', '')
 
-// Premium SKU (subscription policy). Public endpoint + AzureServices bypass for `az acr build` in CI.
-// Container Apps pull via user-assigned MI (AcrPull) over the public registry endpoint.
 resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   name: acrName
   location: location
   tags: tags
   sku: {
-    name: 'Premium'
+    name: sku
   }
   properties: {
     adminUserEnabled: false

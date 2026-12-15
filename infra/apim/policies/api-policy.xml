@@ -1,25 +1,10 @@
 <policies>
   <inbound>
     <base />
-    <cors allow-credentials="false">
-      <allowed-origins>
-        <origin>*</origin>
-      </allowed-origins>
-      <allowed-methods>
-        <method>GET</method>
-        <method>POST</method>
-        <method>OPTIONS</method>
-        <method>HEAD</method>
-      </allowed-methods>
-      <allowed-headers>
-        <header>*</header>
-      </allowed-headers>
-      <expose-headers>
-        <header>*</header>
-      </expose-headers>
-    </cors>
-    <rate-limit calls="120" renewal-period="60" />
     <set-backend-service backend-id="justup-api-backend" />
+    <set-header name="Host" exists-action="override">
+      <value>__BACKEND_HOST__</value>
+    </set-header>
     <rewrite-uri template="@(context.Request.OriginalUrl.Path.Replace(&quot;/api&quot;,&quot;&quot;))" copy-unmatched-params="true" />
   </inbound>
   <backend>

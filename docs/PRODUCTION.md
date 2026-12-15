@@ -2,38 +2,37 @@
 
 ## Architecture
 - **Public entry:** Azure API Management (`Developer`, External VNet) in `rg-justup-prod` / `westeurope`
-- **API:** Azure Container Apps (internal ingress, consumption) + ACR **Premium** (subscription policy rejects Basic/Standard; cost trade-off documented below)
-- **AI:** Azure OpenAI `gpt-4.1-mini` (typically `swedencentral`) via private endpoint; also exposed through APIM AI policies (`azure-openai-token-limit`, `azure-openai-emit-token-metric`, managed identity)
-- **Governance:** API Center (Free), OpenAPI in `openapi/`
-- **Secrets:** Key Vault (RBAC, private endpoint) — managed identities only
-- **Observability:** Log Analytics (1 GB/day cap) + Application Insights
+- **API compute:** Azure Container Apps on **internal** Container Apps Environment (`cae-justup-prod`) in `snet-cae`; ingress is VNet-only; private DNS zone for the CAE default domain (wildcard A → CAE static IP) linked to the hub VNet so APIM resolves `ca-justup-api.internal.<cae-domain>`
+- **Clients:** Browsers hit APIM product `justup-web` (SWA origin CORS, IP rate/quota limits, no subscription key). CI and server integrations use product `justup-product` with `justup-prod-sub` subscription key (OpenAI + API).
+- **ACR:** `Basic` when subscription policy allows; otherwise `Premium` (~$50/mo). Public endpoint, admin disabled; ACA pulls via user-assigned managed identity (`AcrPull`); `az acr build` uses AzureServices bypass.
+- **AI:** Azure OpenAI `gpt-4.1-mini` (typically `swedencentral`) via private endpoint; APIM OpenAI path uses managed identity and token-limit policies.
+- **Governance:** API Center (**Free** SKU) — APIs `justup-api` + `justup-openai`, OpenAPI definitions, `production` environment linked to APIM.
+- **Secrets:** Key Vault (RBAC, private endpoint) — managed identities only.
+- **Observability:** Log Analytics (1 GB/day cap) + Application Insights.
+- **Cost guardrail:** Resource group budget **$150/month** with email alerts at 80%/100% actual and 90% forecast (requires Cost Management permissions on deploy identity; see `PHASE1-STATUS.md` if deploy is skipped).
 
-APIM **Developer** has no SLA (~$50/mo). Upgrade path: **StandardV2** or **Premium** for production SLA and multi-region.
+APIM **Developer** has no SLA (~$50/mo). Upgrade path: **StandardV2** or **Premium** for production SLA.
 
 ## Endpoints
-After deploy, see workflow summary and `PHASE1-STATUS.md`:
-- Gateway: `https://apim-justup-prod.azure-api.net` (actual URL from deployment output)
+See `PHASE1-STATUS.md` for live URLs and last smoke run.
+- Gateway: `https://apim-justup-prod.azure-api.net`
 - REST: `{gateway}/api/v1/health`, `/api/v1/version`, `/api/v1/chat`
-- UI: Azure Static Web Apps hostname (see deploy output) or GitHub Pages landing
+- UI: Azure Static Web Apps (`swa-justup-prod`)
 
-## Auth (Phase 1–2)
-- APIM: subscription key required on API calls
-- Web UI: build-time `VITE_APIM_*` for integration tests; production should move to Entra External ID (placeholder session in UI until wired)
+Direct Container App FQDN must **not** be reachable from the public internet.
+
+## Auth
+- **Web (SWA):** APIM `justup-web` product — no key; CORS allowlist for SWA hostname.
+- **Automation / OpenAI gateway:** APIM `justup-product` + `Ocp-Apim-Subscription-Key` (`justup-prod-sub`). Keys are not embedded in the static UI bundle; rotate after any historic bake.
 
 ## CI/CD
-`.github/workflows/deploy.yml` — OIDC to Azure, Bicep what-if on PRs, deploy on `main` with `environment: production`.
+`.github/workflows/deploy.yml` — OIDC, split deploy (bootstrap → build → internal ACA → APIM → smoke → legacy cleanup → web), Hebrew chat smoke via APIM.
 
-### OIDC subject (required once)
-GitHub may emit immutable repository subjects such as
-`repo:itziktdk@35420009/justup@1320097036:ref:refs/heads/main`. Entra federated credentials must include this
-format (in addition to `repo:itziktdk/justup:ref:refs/heads/main`). After `az login` with app-admin rights:
-
+### OIDC subject
 ```bash
-export AZURE_CLIENT_ID=<same as GitHub variable>
+export AZURE_CLIENT_ID=<GitHub variable>
 bash infra/scripts/setup-github-oidc.sh
 ```
 
-Then re-run **Deploy JustUp Production** on `main`.
-
 ## Tenant runtime
-Not in this release. API is designed so APIM can later front per-tenant AKS/OpenClaw backends.
+Not in this release. APIM can later front per-tenant backends.

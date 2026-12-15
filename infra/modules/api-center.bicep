@@ -9,6 +9,9 @@ resource apiCenter 'Microsoft.ApiCenter/services@2024-03-01' = {
   name: serviceName
   location: location
   tags: tags
+  sku: {
+    name: 'Free'
+  }
 }
 
 resource workspace 'Microsoft.ApiCenter/services/workspaces@2024-03-01' = {

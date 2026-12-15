@@ -32,7 +32,14 @@ param publisherEmail string = 'admin@justup.ai'
 
 param imageTag string = 'latest'
 
-param budgetStartDate string = '2026-12-01T00:00:00Z'
+param budgetStartDate string = '2025-12-01T00:00:00Z'
+
+@allowed([
+  'Basic'
+  'Standard'
+  'Premium'
+])
+param acrSku string = 'Basic'
 
 module monitoring 'modules/monitoring.bicep' = {
   name: 'monitoring'
@@ -67,6 +74,7 @@ module acr 'modules/acr.bicep' = {
     location: location
     prefix: prefix
     tags: tags
+    sku: acrSku
   }
 }
 
@@ -113,7 +121,7 @@ module containerApps 'modules/container-apps.bicep' = if (deployContainerApp) {
     location: location
     prefix: prefix
     tags: tags
-    caeSubnetId: network.outputs.caeExtSubnetId
+    caeSubnetId: network.outputs.caeSubnetId
     logAnalyticsId: monitoring.outputs.logAnalyticsId
     appInsightsConnectionString: monitoring.outputs.appInsightsConnectionString
     acrLoginServer: acr.outputs.loginServer
@@ -130,7 +138,7 @@ resource existingApiApp 'Microsoft.App/containerApps@2024-03-01' existing = if (
 }
 
 resource existingCae 'Microsoft.App/managedEnvironments@2024-03-01' existing = if (!deployContainerApp && deployApim) {
-  name: 'cae-${prefix}-prod-ext'
+  name: 'cae-${prefix}-prod'
 }
 
 var caeDefaultDomain = deployContainerApp
@@ -141,7 +149,7 @@ var caeStaticIp = deployContainerApp
   ? containerApps!.outputs.caeStaticIp
   : existingCae!.properties.staticIp
 
-module caeDns 'modules/cae-dns.bicep' = if (false) {
+module caeDns 'modules/cae-dns.bicep' = if (deployContainerApp || deployApim) {
   name: 'cae-dns'
   params: {
     vnetName: network.outputs.vnetName
@@ -152,10 +160,19 @@ module caeDns 'modules/cae-dns.bicep' = if (false) {
 }
 
 var apiBackendHost = deployContainerApp
-  ? replace(containerApps!.outputs.internalFqdn, 'http://', '')
+  ? containerApps!.outputs.ingressFqdn
   : (deployApim ? existingApiApp!.properties.configuration.ingress.fqdn : 'localhost')
 
 var apiBackendForwardUrl = 'https://${apiBackendHost}'
+
+module staticWeb 'modules/static-web.bicep' = {
+  name: 'static-web'
+  params: {
+    location: location
+    prefix: prefix
+    tags: tags
+  }
+}
 
 module apim 'modules/apim.bicep' = if (deployApim) {
   name: 'apim'
@@ -171,12 +188,17 @@ module apim 'modules/apim.bicep' = if (deployApim) {
     openAiEndpoint: openAi.outputs.endpoint
     openAiDeployment: aoaiDeploymentName
     publisherEmail: publisherEmail
+    swaOrigin: 'https://${staticWeb.outputs.defaultHostname}'
   }
   dependsOn: deployContainerApp ? [
     containerApps
     openAi
+    caeDns
+    staticWeb
   ] : [
     openAi
+    caeDns
+    staticWeb
   ]
 }
 
@@ -191,15 +213,6 @@ module apiCenter 'modules/api-center.bicep' = if (deployApim && deployApiCenter)
   dependsOn: [
     apim
   ]
-}
-
-module staticWeb 'modules/static-web.bicep' = {
-  name: 'static-web'
-  params: {
-    location: location
-    prefix: prefix
-    tags: tags
-  }
 }
 
 param deployBudget bool = true

@@ -11,7 +11,7 @@ param openAiDeployment string
 param imageName string
 param imageTag string
 
-var caeName = 'cae-${prefix}-prod-ext'
+var caeName = 'cae-${prefix}-prod'
 var appName = 'ca-${prefix}-api'
 var apiIdentityName = 'id-${prefix}-api-acr'
 
@@ -27,7 +27,7 @@ resource cae 'Microsoft.App/managedEnvironments@2024-03-01' = {
   properties: {
     vnetConfiguration: {
       infrastructureSubnetId: caeSubnetId
-      internal: false
+      internal: true
     }
     appLogsConfiguration: {
       destination: 'log-analytics'
@@ -57,7 +57,7 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
     managedEnvironmentId: cae.id
     configuration: {
       ingress: {
-        external: true
+        external: false
         targetPort: 8080
         transport: 'http'
         allowInsecure: true
@@ -83,6 +83,10 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
             {
               name: 'PORT'
               value: '8080'
+            }
+            {
+              name: 'GITHUB_SHA'
+              value: imageTag
             }
             {
               name: 'AZURE_OPENAI_ENDPOINT'
@@ -166,7 +170,8 @@ resource acrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 }
 
 output managedIdentityPrincipalId string = apiApp.identity.principalId
-output internalFqdn string = 'http://${apiApp.properties.configuration.ingress.fqdn}'
+output ingressFqdn string = apiApp.properties.configuration.ingress.fqdn
+output internalFqdn string = 'https://${apiApp.properties.configuration.ingress.fqdn}'
 output caeDefaultDomain string = cae.properties.defaultDomain
 output caeStaticIp string = cae.properties.staticIp
 output containerAppName string = apiApp.name

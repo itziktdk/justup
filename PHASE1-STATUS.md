@@ -1,6 +1,6 @@
 # Phase 1 Status
 
-> Updated after production smoke tests passed on `main` (workflow run [#31](https://github.com/itziktdk/justup/actions/runs/49429829057), commit `f69ee10`).
+> **Hardening rollout in progress** on `main` (internal ACA + APIM-only access, API Center, budget, SWA without APIM key). Previous green baseline: workflow run [#31](https://github.com/itziktdk/justup/actions/runs/49429829057), commit `f69ee10`.
 
 ## Endpoints
 
@@ -10,7 +10,12 @@
 | **API base** | `https://apim-justup-prod.azure-api.net/api/v1` |
 | **Static Web UI** | `https://gray-sky-0a12e4203.4.azurestaticapps.net` |
 
-### API paths (via APIM, subscription key required)
+### API paths (via APIM)
+
+| Client | Auth |
+|--------|------|
+| Static Web UI | `justup-web` product — no subscription key (CORS + rate limits) |
+| CI / server | `justup-product` + `Ocp-Apim-Subscription-Key` |
 
 | Method | Path | Backend (after policy rewrite) |
 |--------|------|--------------------------------|
@@ -19,9 +24,9 @@
 | POST | `/api/v1/chat` | Container App `/v1/chat` → Azure OpenAI (managed identity) |
 | POST | `/openai/deployments/{deployment}/chat/completions` | Azure OpenAI (APIM MI) |
 
-### Direct Container App ingress (public; prefer APIM for clients)
+### Container App ingress
 
-`https://ca-justup-api.mangograss-e530836a.westeurope.azurecontainerapps.io`
+Internal only (`cae-justup-prod`); reachable from APIM via private DNS. Public curl to the app FQDN must fail (verified in CI smoke).
 
 ## Smoke tests (run #31, via APIM)
 
@@ -35,7 +40,7 @@ Example chat probe reply: *"JustUp היא פלטפורמה לניהול ושיפ
 
 ## Phase 2 web UI
 
-- Built in CI with `VITE_APIM_BASE_URL` and baked APIM subscription key (from `justup-prod-sub`; not stored in repo).
+- Built in CI with `VITE_APIM_BASE_URL` only (no APIM key in the JS bundle).
 - Deployed to **SWA** `swa-justup-prod` → `https://gray-sky-0a12e4203.4.azurestaticapps.net`.
 
 ## Production resources (`rg-justup-prod`, westeurope)
@@ -43,8 +48,9 @@ Example chat probe reply: *"JustUp היא פלטפורמה לניהול ושיפ
 | Resource | Name / notes |
 |----------|----------------|
 | APIM | `apim-justup-prod` (Developer, External VNet) |
-| Container App | `ca-justup-api` on `cae-justup-prod-ext` |
-| ACR | `crjustupprod` (Premium) |
+| Container App | `ca-justup-api` on internal `cae-justup-prod` |
+| ACR | `crjustupprod` (Basic if policy allows, else Premium) |
+| API Center | `apic-justup-prod` (Free) |
 | Static Web App | `swa-justup-prod` |
 | OpenAI | From Bicep module (chat via `gpt-4.1-mini` deployment) |
 | Observability | Log Analytics + Application Insights |
@@ -54,13 +60,23 @@ Example chat probe reply: *"JustUp היא פלטפורמה לניהול ושיפ
 - GitHub environment: **production** — OIDC subject `repo:itziktdk@35420009/justup@1320097036:environment:production` (plus legacy `repo:itziktdk/justup:...` subjects).
 - Pipeline: [Deploy JustUp Production](https://github.com/itziktdk/justup/actions/workflows/deploy.yml).
 
-## Known follow-ups (non-blocking)
+## Post-hardening verification (update when deploy completes)
 
-1. **API Center** — `Microsoft.ApiCenter` not registered; `deployApiCenter=false` in CI.
-2. **Budget alert** — `deployBudget=false` in CI.
-3. **Orphan CAE** — legacy internal env `cae-justup-prod` may still exist (cost cleanup).
-4. **ACA exposure** — ingress FQDN is public; APIM subscription is the primary API gate for clients.
-5. **Build stamp** — `/api/v1/version` may show `build: local` until the image build passes `GITHUB_SHA` consistently in CI (cosmetic).
+| Check | Expected |
+|-------|----------|
+| APIM smoke (health, version w/ `GITHUB_SHA`, Hebrew chat) | 200 |
+| Direct ACA `https://<ingress>/v1/health` from GitHub runner | Not 200 |
+| Legacy `cae-justup-prod-ext` | Deleted after smoke |
+| Budget `budget-justup-prod` | $150/mo alerts or documented RBAC command |
+
+## Blockers / permissions
+
+If budget deploy fails, subscription **Owner** or **Cost Management Contributor** runs:
+
+```bash
+az deployment group create -g rg-justup-prod --template-file infra/main.bicep \
+  --parameters infra/main.bicepparam deployContainerApp=false deployApim=false deployBudget=true budgetStartDate=2025-12-01T00:00:00Z
+```
 
 ## Fixes in this rollout
 

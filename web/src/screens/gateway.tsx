@@ -47,14 +47,16 @@ export function Gateway() {
           </p>
         ) : (
           <p>
-            לא הוגדרו <code dir="ltr">VITE_APIM_BASE_URL</code> ו‑<code dir="ltr">VITE_APIM_SUBSCRIPTION_KEY</code>{' '}
-            בזמן בנייה. הסביבה מציגה נתוני הדגמה.
+            לא הוגדר <code dir="ltr">VITE_APIM_BASE_URL</code> בזמן בנייה. הסביבה מציגה נתוני הדגמה.
           </p>
         )}
       </ShortCard>
 
       <ShortCard title="מפתחות / מנויים">
-        <p>מנוי APIM production מנוהל בשירות. אין מפתחות בדפדפן בפרודקשן — השתמשו ב‑Entra או בהחלפת מפתח בזמן build ב‑CI בלבד.</p>
+        <p>
+          דפדפן ניגש ל‑API דרך מוצר APIM <code dir="ltr">justup-web</code> (CORS + מגבלות קצב) ללא מפתח מנוי. מפתחות מנוי
+          נשארים ל‑CI וללקוחות שרת בלבד.
+        </p>
         <p className="demo-tag">חלק מהשדות: נתוני הדגמה</p>
         <table className="data-table">
           <thead>

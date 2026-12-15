@@ -77,14 +77,35 @@ jobs:
               az provider register -n "$NS" >/dev/null || true
             fi
           done
-      - name: Deploy core + APIM bootstrap (no container app yet)
+      - name: Deploy core (network, ACR SKU try Basic, monitoring)
+        run: |
+          set -euo pipefail
+          if ! az deployment group create \
+            --resource-group "$AZURE_RG" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.bicepparam \
+            --parameters deployContainerApp=false deployApim=false deployBudget=false acrSku=Basic \
+            --name "justup-core-${{ github.run_number }}"; then
+            echo "::warning::ACR Basic rejected; keeping Premium SKU"
+            az deployment group create \
+              --resource-group "$AZURE_RG" \
+              --template-file infra/main.bicep \
+              --parameters infra/main.bicepparam \
+              --parameters deployContainerApp=false deployApim=false deployBudget=false acrSku=Premium \
+              --name "justup-core-acr-${{ github.run_number }}"
+          fi
+      - name: Deploy monthly budget (best effort)
+        continue-on-error: true
         run: |
           az deployment group create \
             --resource-group "$AZURE_RG" \
             --template-file infra/main.bicep \
             --parameters infra/main.bicepparam \
-            --parameters deployContainerApp=false deployApim=false deployBudget=false \
-            --name "justup-core-${{ github.run_number }}"
+            --parameters deployContainerApp=false deployApim=false deployBudget=true \
+            --name "justup-budget-${{ github.run_number }}" || {
+              echo "::warning::Budget deploy failed (needs Cost Management Contributor at subscription scope). Owner can run:"
+              echo "az deployment group create -g $AZURE_RG --template-file infra/main.bicep --parameters deployContainerApp=false deployApim=false deployBudget=true budgetStartDate=2025-12-01T00:00:00Z"
+            }
       - id: out
         run: |
           LOGIN=$(az acr show -n "$ACR_NAME" -g "$AZURE_RG" --query loginServer -o tsv)
@@ -124,13 +145,14 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Deploy container app (VNet + ACR pull)
+      - name: Deploy container app (internal CAE + private DNS)
         run: |
+          TARGET_ENV="cae-justup-prod"
           if az containerapp show -n ca-justup-api -g "$AZURE_RG" -o none 2>/dev/null; then
             ENV_NAME=$(az containerapp show -n ca-justup-api -g "$AZURE_RG" --query properties.environmentId -o tsv | awk -F/ '{print $NF}')
             PROV=$(az containerapp show -n ca-justup-api -g "$AZURE_RG" --query properties.provisioningState -o tsv)
-            if [ "$ENV_NAME" != "cae-justup-prod-ext" ] || echo "$PROV" | grep -qi failed; then
-              echo "Recreating container app (env=$ENV_NAME state=$PROV) on external CAE..."
+            if [ "$ENV_NAME" != "$TARGET_ENV" ] || echo "$PROV" | grep -qi failed; then
+              echo "Recreating container app (env=$ENV_NAME state=$PROV) on internal CAE $TARGET_ENV..."
               az containerapp delete -n ca-justup-api -g "$AZURE_RG" -y
               sleep 45
             fi
@@ -192,9 +214,6 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: OpenAI RBAC for APIM managed identity
         run: bash infra/scripts/assign-openai-rbac.sh apim
-      - name: Register API Center spec
-        if: steps.apicenter_rp.outputs.deploy_api_center == 'true'
-        run: bash infra/scripts/register-apicenter.sh openapi/justup-api.json
       - id: out
         run: |
           GW=$(az deployment group show -g "$AZURE_RG" -n "justup-apim-${{ github.run_number }}" --query properties.outputs.apimGatewayUrl.value -o tsv)
@@ -202,6 +221,11 @@ jobs:
             GW=$(az apim show -n apim-justup-prod -g "$AZURE_RG" --query gatewayUrl -o tsv)
           fi
           echo "gateway_url=$GW" >> "$GITHUB_OUTPUT"
+      - name: Register API Center catalog
+        if: steps.apicenter_rp.outputs.deploy_api_center == 'true'
+        env:
+          APIM_GATEWAY_URL: ${{ steps.out.outputs.gateway_url }}
+        run: bash infra/scripts/register-apicenter.sh
 
   smoke:
     needs: deploy-apim
@@ -244,17 +268,33 @@ jobs:
             curl -sS "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY" -w "\nHTTP %{http_code}\n" || true
             exit 1
           }
-          curl -fsS "${GATEWAY}/api/v1/version" -H "Ocp-Apim-Subscription-Key: $KEY"
+          VERSION=$(curl -fsS "${GATEWAY}/api/v1/version" -H "Ocp-Apim-Subscription-Key: $KEY")
+          echo "$VERSION"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          echo "$VERSION" | grep -q "$SHORT_SHA" || {
+            echo "::error::/api/v1/version missing build SHA $SHORT_SHA"
+            exit 1
+          }
+          SWA_HOST=$(az staticwebapp show -n swa-justup-prod -g "$AZURE_RG" --query defaultHostname -o tsv)
+          curl -fsS "${GATEWAY}/api/v1/health" -H "Origin: https://${SWA_HOST}"
           RESP=$(curl -fsS "${GATEWAY}/api/v1/chat" \
             -H "Ocp-Apim-Subscription-Key: $KEY" \
             -H "Content-Type: application/json" \
             -d '{"messages":[{"role":"user","content":"ענה במשפט אחד בעברית: מה זה JustUp?"}]}')
           echo "$RESP"
           echo "$RESP" | grep -q 'usage'
+          ACA_FQDN=$(az containerapp show -g "$AZURE_RG" -n ca-justup-api --query properties.configuration.ingress.fqdn -o tsv)
+          echo "Container ingress FQDN (VNet-private): $ACA_FQDN"
+          DIRECT_CODE=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 15 "https://${ACA_FQDN}/v1/health" || echo "000")
+          if [ "$DIRECT_CODE" = "200" ]; then
+            echo "::error::Direct ACA URL still reachable from the internet (HTTP $DIRECT_CODE)"
+            exit 1
+          fi
+          echo "Direct ACA not publicly reachable (HTTP ${DIRECT_CODE}) — OK"
           echo "Smoke tests passed."
 
-  deploy-web:
-    needs: [smoke, deploy-apim]
+  cleanup-legacy:
+    needs: smoke
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
@@ -265,18 +305,38 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Build web
+      - name: Remove external CAE and orphan DNS
+        run: bash infra/scripts/cleanup-legacy-cae.sh
+
+  deploy-web:
+    needs: [smoke, deploy-apim, cleanup-legacy]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Build web (no subscription key in bundle)
         env:
           GATEWAY: ${{ needs.deploy-apim.outputs.gateway_url }}
         run: |
           set -euo pipefail
-          KEY=$(az rest --method post \
-            --url "https://management.azure.com/subscriptions/${{ vars.AZURE_SUBSCRIPTION_ID }}/resourceGroups/${AZURE_RG}/providers/Microsoft.ApiManagement/service/apim-justup-prod/subscriptions/justup-prod-sub/listSecrets?api-version=2022-08-01" \
-            --query primaryKey -o tsv)
-          echo "::add-mask::$KEY"
           cd web
           npm ci
-          VITE_APIM_BASE_URL="$GATEWAY" VITE_APIM_SUBSCRIPTION_KEY="$KEY" npm run build
+          VITE_APIM_BASE_URL="$GATEWAY" npm run build
+      - name: Rotate leaked APIM subscription keys
+        run: |
+          set -euo pipefail
+          az apim subscription regenerate \
+            --resource-group "$AZURE_RG" \
+            --service-name apim-justup-prod \
+            --subscription-id justup-prod-sub \
+            --primary-key || az rest --method post \
+            --url "https://management.azure.com/subscriptions/${{ vars.AZURE_SUBSCRIPTION_ID }}/resourceGroups/${AZURE_RG}/providers/Microsoft.ApiManagement/service/apim-justup-prod/subscriptions/justup-prod-sub/regeneratePrimaryKey?api-version=2022-08-01"
       - id: swa
         run: |
           TOKEN=$(az staticwebapp secrets list --name swa-justup-prod --resource-group "$AZURE_RG" --query "properties.apiKey" -o tsv)

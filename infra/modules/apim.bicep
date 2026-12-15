@@ -10,9 +10,22 @@ param backendHost string
 param openAiEndpoint string
 param openAiDeployment string
 param publisherEmail string
+@description('Static Web App origin for browser CORS on the public web product')
+param swaOrigin string
 
 var apimName = 'apim-${prefix}-prod'
 var openAiHost = replace(replace(openAiEndpoint, 'https://', ''), '/', '')
+var apiPolicyDoc = replace(
+  loadTextContent('../apim/policies/api-policy.xml'),
+  '__BACKEND_HOST__',
+  backendHost
+)
+var webProductPolicyDoc = replace(
+  loadTextContent('../apim/policies/web-product-policy.xml'),
+  '__SWA_ORIGIN__',
+  swaOrigin
+)
+
 resource apim 'Microsoft.ApiManagement/service@2024-06-01-preview' = {
   name: apimName
   location: location
@@ -86,7 +99,7 @@ resource apiJustup 'Microsoft.ApiManagement/service/apis@2024-06-01-preview' = {
     protocols: [
       'https'
     ]
-    subscriptionRequired: true
+    subscriptionRequired: false
     serviceUrl: 'https://${backendHost}'
     format: 'openapi+json'
     value: loadTextContent('../../openapi/justup-api.json')
@@ -113,7 +126,7 @@ resource apiPolicyJustup 'Microsoft.ApiManagement/service/apis/policies@2024-06-
   parent: apiJustup
   name: 'policy'
   properties: {
-    value: loadTextContent('../apim/policies/api-policy.xml')
+    value: apiPolicyDoc
   }
 }
 
@@ -134,10 +147,38 @@ resource product 'Microsoft.ApiManagement/service/products@2024-06-01-preview' =
   name: 'justup-product'
   properties: {
     displayName: 'JustUp Production'
-    description: 'JustUp API and AI gateway access'
+    description: 'Server/CI access with subscription key (OpenAI + API)'
     subscriptionRequired: true
     approvalRequired: false
     state: 'published'
+  }
+}
+
+resource productWeb 'Microsoft.ApiManagement/service/products@2024-06-01-preview' = {
+  parent: apim
+  name: 'justup-web'
+  properties: {
+    displayName: 'JustUp Web UI'
+    description: 'Browser access for SWA (CORS + rate limits, no subscription key)'
+    subscriptionRequired: false
+    approvalRequired: false
+    state: 'published'
+  }
+}
+
+resource productPolicyProd 'Microsoft.ApiManagement/service/products/policies@2024-06-01-preview' = {
+  parent: product
+  name: 'policy'
+  properties: {
+    value: loadTextContent('../apim/policies/prod-product-policy.xml')
+  }
+}
+
+resource productPolicyWeb 'Microsoft.ApiManagement/service/products/policies@2024-06-01-preview' = {
+  parent: productWeb
+  name: 'policy'
+  properties: {
+    value: webProductPolicyDoc
   }
 }
 
@@ -149,6 +190,11 @@ resource productApiJustup 'Microsoft.ApiManagement/service/products/apis@2024-06
 resource productApiOpenAi 'Microsoft.ApiManagement/service/products/apis@2024-06-01-preview' = {
   parent: product
   name: apiOpenAi.name
+}
+
+resource productWebApiJustup 'Microsoft.ApiManagement/service/products/apis@2024-06-01-preview' = {
+  parent: productWeb
+  name: apiJustup.name
 }
 
 resource subscription 'Microsoft.ApiManagement/service/subscriptions@2024-06-01-preview' = {
@@ -166,3 +212,4 @@ output gatewayUrl string = apim.properties.gatewayUrl
 output apimName string = apim.name
 output apimPrincipalId string = apim.identity.principalId
 output subscriptionName string = subscription.name
+output webProductName string = productWeb.name

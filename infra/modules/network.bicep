@@ -4,6 +4,42 @@ param tags object
 
 var vnetName = 'vnet-${prefix}-prod-we'
 
+resource caeNsg 'Microsoft.Network/networkSecurityGroups@2024-01-01' = {
+  name: 'nsg-${prefix}-cae'
+  location: location
+  tags: tags
+  properties: {
+    securityRules: [
+      {
+        name: 'AllowApimToCaeIngress'
+        properties: {
+          priority: 100
+          direction: 'Inbound'
+          access: 'Allow'
+          protocol: 'Tcp'
+          sourcePortRange: '*'
+          destinationPortRanges: ['80', '443']
+          sourceAddressPrefix: '10.0.0.0/27'
+          destinationAddressPrefix: '10.0.2.0/23'
+        }
+      }
+      {
+        name: 'AllowVnetInbound'
+        properties: {
+          priority: 110
+          direction: 'Inbound'
+          access: 'Allow'
+          protocol: '*'
+          sourcePortRange: '*'
+          destinationPortRange: '*'
+          sourceAddressPrefix: 'VirtualNetwork'
+          destinationAddressPrefix: 'VirtualNetwork'
+        }
+      }
+    ]
+  }
+}
+
 resource apimNsg 'Microsoft.Network/networkSecurityGroups@2024-01-01' = {
   name: 'nsg-${prefix}-apim'
   location: location
@@ -72,6 +108,9 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' = {
             }
           ]
           privateEndpointNetworkPolicies: 'Disabled'
+          networkSecurityGroup: {
+            id: caeNsg.id
+          }
         }
       }
       {
