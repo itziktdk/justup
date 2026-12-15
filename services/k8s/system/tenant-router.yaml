@@ -33,6 +33,7 @@ metadata:
   namespace: justup-system
   annotations:
     service.beta.kubernetes.io/azure-load-balancer-internal: 'true'
+    service.beta.kubernetes.io/azure-load-balancer-internal-subnet: snet-aks
 spec:
   type: LoadBalancer
   selector:

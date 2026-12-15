@@ -3,6 +3,7 @@ param location string
 param prefix string
 param tags object
 param aksSubnetId string
+param vnetId string
 param logAnalyticsId string
 param acrName string
 param tenantPoolVmSize string = 'Standard_D8as_v6'
@@ -72,6 +73,20 @@ resource aks 'Microsoft.ContainerService/managedClusters@2024-09-01' = {
         }
       }
     }
+  }
+}
+
+resource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' existing = {
+  name: last(split(vnetId, '/'))
+}
+
+resource netContributorVnet 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(vnetId, aks.id, 'aks-net-contributor-vnet')
+  scope: vnet
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4d97b98b-1d4f-4787-a291-cb714efc13e1')
+    principalId: aks.identity.principalId
+    principalType: 'ServicePrincipal'
   }
 }
 
