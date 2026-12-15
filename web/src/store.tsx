@@ -24,6 +24,7 @@ export type Action =
   | { type: 'tone'; id: string; tone: Tone }
   | { type: 'create'; assistant: Assistant }
   | { type: 'add-message'; message: Message }
+  | { type: 'replace-thread'; assistantId: string; messages: Message[] }
   | { type: 'delete-message'; id: string }
   | { type: 'clear-thread'; assistantId: string }
   | { type: 'usage'; id: string; amount: number }
@@ -147,6 +148,14 @@ function reduce(state: State, action: Action): State {
       }
     case 'add-message':
       return { ...state, messages: [...state.messages, action.message] }
+    case 'replace-thread':
+      return {
+        ...state,
+        messages: [
+          ...state.messages.filter((item) => item.assistantId !== action.assistantId),
+          ...action.messages,
+        ],
+      }
     case 'delete-message':
       return { ...state, messages: state.messages.filter((item) => item.id !== action.id) }
     case 'clear-thread':

@@ -25,9 +25,13 @@ Last updated: 2025-12-15 (branch `cursor/product-real-platform-3c48`)
 | Provisioner service | `services/provisioner/` stub |
 | G1 manifests / model-proxy | Reference in `docs/g1-reference/` (not wired) |
 
-## S3 — Live in-app chat
+## S3 — Live in-app chat (partial)
 
-Not started (still APIM `/v1/chat` direct OpenAI for demo path).
+| Item | Status |
+| --- | --- |
+| Persist messages to Postgres for logged-in users | Done (load + save) |
+| Route chat through OpenClaw tenant gateway | Pending (S2) |
+| Streaming replies from tenant | Pending |
 
 ## S4 — Telegram
 
