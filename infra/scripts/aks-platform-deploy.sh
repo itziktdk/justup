@@ -10,8 +10,59 @@ LOCATION="${LOCATION:-westeurope}"
 IDENTITY_NAME="id-justup-model-proxy"
 K8S_DIR="$(cd "$(dirname "$0")/../.." && pwd)/services/k8s/system"
 
-echo "AKS credentials for $AKS"
-az aks get-credentials -g "$RG" -n "$AKS" --overwrite-existing
+PRIVATE_CLUSTER=$(az aks show -g "$RG" -n "$AKS" --query apiServerAccessProfile.enablePrivateCluster -o tsv 2>/dev/null || echo false)
+K8S_MODE="local"
+if [ "$PRIVATE_CLUSTER" = "true" ]; then
+  echo "Private AKS API server — kubectl via az aks command invoke"
+  K8S_MODE="invoke"
+else
+  echo "AKS credentials for $AKS"
+  az aks get-credentials -g "$RG" -n "$AKS" --overwrite-existing
+fi
+
+aks_invoke() {
+  local cmd="$1"
+  shift
+  local -a file_args=()
+  for f in "$@"; do
+    [ -n "$f" ] && file_args+=(--file "$f")
+  done
+  local result
+  result=$(az aks command invoke -g "$RG" -n "$AKS" --command "$cmd" "${file_args[@]}" -o json)
+  local logs exit_code
+  logs=$(echo "$result" | jq -r '.logs // empty')
+  exit_code=$(echo "$result" | jq -r '.exitCode // 0')
+  printf '%s' "$logs"
+  if [ "$exit_code" != "0" ] && [ "$exit_code" != "null" ]; then
+  return "${exit_code:-1}"
+  fi
+}
+
+k8s_apply_bundle() {
+  local dir="$1"
+  if [ "$K8S_MODE" = invoke ]; then
+    local -a files=()
+    local names=""
+    for f in "$dir"/*.yaml; do
+      files+=("$f")
+      names="$names $(basename "$f")"
+    done
+    names="${names# }"
+    local cmd="kubectl apply -f ${names// / -f }"
+    aks_invoke "$cmd" "${files[@]}"
+  else
+    kubectl apply -f "$dir"
+  fi
+}
+
+k8s_tenant_router_ip() {
+  local cmd="kubectl -n justup-system get svc tenant-router -o jsonpath='{.status.loadBalancer.ingress[0].ip}'"
+  if [ "$K8S_MODE" = invoke ]; then
+    aks_invoke "$cmd" | tr -d '[:space:]'
+  else
+    kubectl -n justup-system get svc tenant-router -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true
+  fi
+}
 
 echo "Deploy identity Key Vault Secrets User (provisioner bootstrap)"
 KV_NAME=$(az keyvault list -g "$RG" --query "[0].name" -o tsv)
@@ -64,14 +115,15 @@ fi
 
 ACR_LOGIN=$(az acr show -n "$ACR" -g "$RG" --query loginServer -o tsv)
 
-kubectl apply -f "$K8S_DIR/namespace.yaml"
-kubectl -n justup-system create secret generic justup-postgres \
+TMP=$(mktemp -d)
+cp "$K8S_DIR/namespace.yaml" "$TMP/00-namespace.yaml"
+kubectl create secret generic justup-postgres \
+  --namespace justup-system \
   --from-literal=host="$PG_HOST" \
   --from-literal=user=justupadmin \
   --from-literal=password="$PG_PASS" \
-  --dry-run=client -o yaml | kubectl apply -f -
+  --dry-run=client -o yaml > "$TMP/01-justup-postgres-secret.yaml"
 
-TMP=$(mktemp -d)
 for f in model-proxy.yaml tenant-router.yaml provisioner.yaml; do
   sed -e "s|__ACR__|$ACR_LOGIN|g" \
       -e "s|__AOAI_ENDPOINT__|$AOAI_EP|g" \
@@ -79,18 +131,29 @@ for f in model-proxy.yaml tenant-router.yaml provisioner.yaml; do
       -e "s|__MODEL_PROXY_CLIENT_ID__|$MP_CLIENT_ID|g" \
       "$K8S_DIR/$f" > "$TMP/$f"
 done
-kubectl apply -f "$TMP"
+
+k8s_apply_bundle "$TMP"
 
 echo "Waiting for tenant-router internal IP..."
-for i in $(seq 1 60); do
-  IP=$(kubectl -n justup-system get svc tenant-router -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)
+WAIT_ROUNDS=60
+WAIT_SLEEP=10
+if [ "$K8S_MODE" = invoke ]; then
+  WAIT_ROUNDS=24
+  WAIT_SLEEP=20
+fi
+for i in $(seq 1 "$WAIT_ROUNDS"); do
+  IP=$(k8s_tenant_router_ip)
   if [ -n "$IP" ]; then
     echo "TENANT_ROUTER_URL=http://${IP}:8080"
     echo "tenant_router_ip=$IP" >> "${GITHUB_OUTPUT:-/dev/null}"
     exit 0
   fi
-  sleep 10
+  sleep "$WAIT_SLEEP"
 done
 echo "::error::tenant-router ILB IP not assigned"
-kubectl -n justup-system get svc tenant-router -o yaml
+if [ "$K8S_MODE" = invoke ]; then
+  aks_invoke "kubectl -n justup-system get svc tenant-router -o yaml"
+else
+  kubectl -n justup-system get svc tenant-router -o yaml
+fi
 exit 1
