@@ -47,6 +47,7 @@ param deployAks bool = true
 
 @description('Tenant node pool VM SKU; CI may override on capacity errors')
 param tenantPoolVmSize string = 'Standard_D8as_v6'
+param systemPoolVmSize string = 'Standard_D2as_v6'
 
 @description('Internal tenant-router ILB URL (set after aks-platform-deploy.sh)')
 param tenantRouterUrl string = ''
@@ -202,6 +203,7 @@ module aks 'modules/aks.bicep' = if (deployAks) {
     logAnalyticsId: monitoring.outputs.logAnalyticsId
     acrName: acr.outputs.acrName
     tenantPoolVmSize: tenantPoolVmSize
+    systemPoolVmSize: systemPoolVmSize
   }
 }
 

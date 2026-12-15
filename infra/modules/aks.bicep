@@ -6,6 +6,7 @@ param aksSubnetId string
 param logAnalyticsId string
 param acrName string
 param tenantPoolVmSize string = 'Standard_D8as_v6'
+param systemPoolVmSize string = 'Standard_D2as_v6'
 
 var clusterName = 'aks-${prefix}-prod-we'
 
@@ -31,7 +32,7 @@ resource aks 'Microsoft.ContainerService/managedClusters@2024-09-01' = {
       {
         name: 'sys'
         mode: 'System'
-        vmSize: 'Standard_D2s_v5'
+        vmSize: systemPoolVmSize
         count: 1
         osType: 'Linux'
         osSKU: 'AzureLinux'
