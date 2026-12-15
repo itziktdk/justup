@@ -161,7 +161,7 @@ jobs:
             --resource-group "$AZURE_RG" \
             --template-file infra/main.bicep \
             --parameters infra/main.bicepparam \
-            --parameters deployContainerApp=true deployApim=false deployBudget=false imageTag="${{ github.sha }}" \
+            --parameters deployContainerApp=true deployApim=false deployBudget=false acrSku=Premium imageTag="${{ github.sha }}" \
             --name "justup-aca-${{ github.run_number }}"
       - name: Refresh Azure login (OIDC token expires ~5 min)
         uses: azure/login@v2
@@ -204,7 +204,7 @@ jobs:
             --resource-group "$AZURE_RG" \
             --template-file infra/main.bicep \
             --parameters infra/main.bicepparam \
-            --parameters deployContainerApp=false deployApim=true deployBudget=false deployApiCenter=${{ steps.apicenter_rp.outputs.deploy_api_center }} imageTag="${{ github.sha }}" \
+            --parameters deployContainerApp=false deployApim=true deployBudget=false acrSku=Premium deployApiCenter=${{ steps.apicenter_rp.outputs.deploy_api_center }} imageTag="${{ github.sha }}" \
             --name "justup-apim-${{ github.run_number }}"
       - name: Refresh Azure login (OIDC token expires ~5 min)
         uses: azure/login@v2

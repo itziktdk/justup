@@ -49,7 +49,7 @@ Example chat probe reply: *"JustUp היא פלטפורמה לניהול ושיפ
 |----------|----------------|
 | APIM | `apim-justup-prod` (Developer, External VNet) |
 | Container App | `ca-justup-api` on internal `cae-justup-prod` |
-| ACR | `crjustupprod` (Basic if policy allows, else Premium) |
+| ACR | `crjustupprod` (Premium — PE + retention block downgrade) |
 | API Center | `apic-justup-prod` (Free) |
 | Static Web App | `swa-justup-prod` |
 | OpenAI | From Bicep module (chat via `gpt-4.1-mini` deployment) |

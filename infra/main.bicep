@@ -39,7 +39,8 @@ param budgetStartDate string = '2025-12-01T00:00:00Z'
   'Standard'
   'Premium'
 ])
-param acrSku string = 'Basic'
+@description('Only lowered to Basic in bootstrap when policy allows; default Premium for existing registries with PE.')
+param acrSku string = 'Premium'
 
 module monitoring 'modules/monitoring.bicep' = {
   name: 'monitoring'

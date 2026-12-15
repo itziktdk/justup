@@ -4,7 +4,7 @@
 - **Public entry:** Azure API Management (`Developer`, External VNet) in `rg-justup-prod` / `westeurope`
 - **API compute:** Azure Container Apps on **internal** Container Apps Environment (`cae-justup-prod`) in `snet-cae`; ingress is VNet-only; private DNS zone for the CAE default domain (wildcard A → CAE static IP) linked to the hub VNet so APIM resolves `ca-justup-api.internal.<cae-domain>`
 - **Clients:** Browsers hit APIM product `justup-web` (SWA origin CORS, IP rate/quota limits, no subscription key). CI and server integrations use product `justup-product` with `justup-prod-sub` subscription key (OpenAI + API).
-- **ACR:** `Basic` when subscription policy allows; otherwise `Premium` (~$50/mo). Public endpoint, admin disabled; ACA pulls via user-assigned managed identity (`AcrPull`); `az acr build` uses AzureServices bypass.
+- **ACR:** **Premium** (~$50/mo) — required here because the registry has private endpoint connections and retention policy enabled (SKU cannot downgrade to Basic without removing those). Public pull still works for ACA managed identity; admin disabled.
 - **AI:** Azure OpenAI `gpt-4.1-mini` (typically `swedencentral`) via private endpoint; APIM OpenAI path uses managed identity and token-limit policies.
 - **Governance:** API Center (**Free** SKU) — APIs `justup-api` + `justup-openai`, OpenAPI definitions, `production` environment linked to APIM.
 - **Secrets:** Key Vault (RBAC, private endpoint) — managed identities only.
