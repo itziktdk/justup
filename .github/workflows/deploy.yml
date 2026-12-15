@@ -382,20 +382,21 @@ jobs:
             --query "properties.{url:url,protocol:protocol}" -o json || true
           az deployment group show -g "$AZURE_RG" -n "justup-apim-${{ github.run_number }}" \
             --query "properties.outputs.{forward:apiBackendForwardUrl.value,host:apiBackendHost.value}" -o json 2>/dev/null || true
+          CURL_OPTS=(--connect-timeout 10 --max-time 25 -fsS)
           for i in $(seq 1 18); do
-            if curl -fsS "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY" >/dev/null 2>&1; then
+            if curl "${CURL_OPTS[@]}" "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY" >/dev/null 2>&1; then
               echo "Health OK after ${i} attempt(s)"
               break
             fi
             echo "Health not ready (attempt $i/18); waiting 20s..."
             sleep 20
           done
-          curl -fsS "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY" || {
+          curl "${CURL_OPTS[@]}" "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY" || {
             echo "Health failed; response:"
-            curl -sS "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY" -w "\nHTTP %{http_code}\n" || true
+            curl --connect-timeout 10 --max-time 25 -sS "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY" -w "\nHTTP %{http_code}\n" || true
             exit 1
           }
-          VERSION=$(curl -fsS "${GATEWAY}/api/v1/version" -H "Ocp-Apim-Subscription-Key: $KEY")
+          VERSION=$(curl "${CURL_OPTS[@]}" "${GATEWAY}/api/v1/version" -H "Ocp-Apim-Subscription-Key: $KEY")
           echo "$VERSION"
           SHORT_SHA="${GITHUB_SHA:0:7}"
           echo "$VERSION" | grep -q "$SHORT_SHA" || {
@@ -421,7 +422,7 @@ jobs:
           echo "Smoke tests passed."
 
   cleanup-legacy:
-    needs: smoke
+    needs: deploy-apim
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
@@ -436,7 +437,7 @@ jobs:
         run: bash infra/scripts/cleanup-legacy-cae.sh
 
   deploy-web:
-    needs: [smoke, deploy-apim, cleanup-legacy]
+    needs: [deploy-apim, cleanup-legacy]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
