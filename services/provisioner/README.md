@@ -12,6 +12,13 @@ Inputs:
 Outputs:
 
 - Namespace / labels per assistant
-- PVC + optional Blob backup private endpoint
-- NetworkPolicy blocking API server from tenant pods
-- Model traffic via in-cluster model-proxy
+- Kata OpenClaw Deployment (emptyDir home, startup/readiness probes on `/startupz`)
+- NetworkPolicy: default deny, DNS egress, egress to `model-proxy` in `justup-system`, ingress from control plane + ACA subnet
+- Marks tenant `ready` only after OpenClaw gateway `/startupz` is healthy
+- Deprovision: API `DELETE /v1/assistants/:id` → tenant `deleting` → namespace removed → assistant row deleted
+
+Verification:
+
+- Prod: `scripts/verify-tenant-e2e.sh` (internal `API_BASE_URL`, optional `az aks command invoke`)
+- Local: `scripts/verify-tenant-kind.sh` after `kind create cluster`
+- Mirror OpenClaw into ACR: `infra/scripts/import-openclaw-acr.sh`

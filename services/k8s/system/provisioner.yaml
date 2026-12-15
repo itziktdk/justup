@@ -71,6 +71,10 @@ spec:
               value: justup
             - name: MODEL_PROXY_URL
               value: http://model-proxy.justup-system.svc.cluster.local:8080
+            - name: OPENCLAW_IMAGE
+              value: __OPENCLAW_IMAGE__
+            - name: ACA_SUBNET_CIDR
+              value: __ACA_SUBNET_CIDR__
           resources:
             requests:
               memory: 128Mi

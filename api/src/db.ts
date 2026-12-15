@@ -66,7 +66,7 @@ export async function migrate(): Promise<void> {
     const sqlPath = join(here, '../migrations/001_init.sql')
     const sql = readFileSync(sqlPath, 'utf8')
     await client.query('BEGIN')
-    for (const mig of ['001_init', '002_tenant_meta'] as const) {
+    for (const mig of ['001_init', '002_tenant_meta', '003_tenant_deleting'] as const) {
       if (mig === '001_init' && (await coreSchemaReady(client))) {
         const existing = await client.query<{ id: string }>(
           'SELECT id FROM schema_migrations WHERE id = $1',
@@ -92,11 +92,16 @@ export async function migrate(): Promise<void> {
           continue
         }
       }
+      const existing = await client.query<{ id: string }>(
+        'SELECT id FROM schema_migrations WHERE id = $1',
+        [mig],
+      )
+      if (existing.rowCount) continue
       if (mig === '001_init') {
         await client.query(sql)
       } else {
-        const sql2 = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../migrations/002_tenant_meta.sql'), 'utf8')
-        await client.query(sql2)
+        const file = mig === '002_tenant_meta' ? '002_tenant_meta.sql' : '003_tenant_deleting.sql'
+        await client.query(readFileSync(join(here, '../migrations', file), 'utf8'))
       }
       await client.query(
         `INSERT INTO schema_migrations (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`,
