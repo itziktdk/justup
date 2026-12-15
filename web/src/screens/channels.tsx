@@ -1,63 +1,148 @@
-import { useEffect, useState } from 'react'
-import { linkCode } from '../data'
+import { useCallback, useEffect, useState } from 'react'
 import { Icon } from '../icons'
 import { apiConfigured } from '../lib/api'
-import { linkTelegram } from '../lib/auth-api'
+import {
+  fetchTelegramChannel,
+  linkTelegram,
+  unlinkTelegram,
+  validateTelegramToken,
+} from '../lib/auth-api'
 import { useStore } from '../store'
 import { cx } from '../ui'
+
+function formatWhen(iso: string) {
+  if (!iso) return ''
+  try {
+    return new Intl.DateTimeFormat('he-IL', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso))
+  } catch {
+    return iso
+  }
+}
 
 export function Channels() {
   const { state, dispatch, toast, confirm } = useStore()
   const [token, setToken] = useState('')
   const [error, setError] = useState('')
-  const [now, setNow] = useState(() => Date.now())
+  const [checking, setChecking] = useState(false)
+  const [validatedBot, setValidatedBot] = useState('')
+  const [saving, setSaving] = useState(false)
+
   const telegram = state.telegram
-  const left = Math.max(0, Math.ceil((telegram.expiresAt - now) / 1000))
-  const expired = telegram.status === 'code' && left <= 0
+  const assistantId = state.activeId ?? state.assistants[0]?.id
+  const live = apiConfigured() && !state.demo && assistantId
 
-  useEffect(() => {
-    if (telegram.status !== 'code') return
-    const timer = window.setInterval(() => setNow(Date.now()), 250)
-    return () => window.clearInterval(timer)
-  }, [telegram.status, telegram.expiresAt])
-
-  async function acceptToken(value: string) {
-    const clean = value.trim()
-    if (clean.length < 8) {
-      setError('הטוקן נראה קצר מדי. אפשר גם להשתמש בטוקן לדוגמה.')
+  const refreshStatus = useCallback(async () => {
+    if (!live) return
+    const row = await fetchTelegramChannel(assistantId!)
+    if (!row.linked) {
+      dispatch({
+        type: 'telegram',
+        telegram: { status: 'idle', masked: '', bot: '', syncState: '', lastMessageAt: '', syncError: '' },
+      })
       return
-    }
-    setError('')
-    setToken('')
-    const assistantId = state.activeId ?? state.assistants[0]?.id
-    if (apiConfigured() && !state.demo && assistantId && !clean.includes('DEMO')) {
-      try {
-        await linkTelegram(assistantId, clean)
-        dispatch({
-          type: 'telegram',
-          telegram: { status: 'connected', masked: `•••• ${clean.slice(-4)}`, bot: '', code: '', expiresAt: 0 },
-        })
-        toast('Telegram מקושר בחשבון')
-        return
-      } catch {
-        toast('לא הצלחנו לשמור את הטוקן. ננסה שוב.')
-        return
-      }
     }
     dispatch({
       type: 'telegram',
       telegram: {
-        status: 'code',
-        masked: `•••• ${clean.slice(-4)}`,
-        bot: '',
-        code: linkCode(),
-        expiresAt: Date.now() + 90_000,
+        status: 'connected',
+        masked: telegram.masked || '••••',
+        bot: row.bot ?? '',
+        syncState: (row.syncState as typeof telegram.syncState) ?? 'pending',
+        lastMessageAt: row.lastMessageAt ?? '',
+        syncError: row.syncError ?? '',
       },
     })
-    toast(state.demo ? 'הטוקן נשאר במכשיר. הוא לא נשלח.' : 'שמרנו את הטוקן בצורה מוצפנת.')
+  }, [assistantId, dispatch, live, telegram.masked])
+
+  useEffect(() => {
+    void refreshStatus()
+    if (!live) return
+    const timer = window.setInterval(() => void refreshStatus(), 12_000)
+    return () => window.clearInterval(timer)
+  }, [live, refreshStatus])
+
+  async function checkToken() {
+    const clean = token.trim()
+    if (clean.length < 8) {
+      setError('הטוקן נראה קצר מדי. ודאו שהעתקתם את כל מה ש־BotFather שלח.')
+      return
+    }
+    setError('')
+    setChecking(true)
+    setValidatedBot('')
+    try {
+      if (live) {
+        const res = await validateTelegramToken(assistantId!, clean)
+        const name = res.bot.username.replace(/^@/, '')
+        setValidatedBot(`@${name}`)
+        toast(`מזהים את הבוט @${name}`)
+        return
+      }
+      if (clean.includes('DEMO')) {
+        setValidatedBot('@demo_bot')
+        toast('טוקן לדוגמה — לא נשלח לשרת.')
+        return
+      }
+      setValidatedBot('@my_bot')
+      toast('בהדגמה: הטוקן נשאר במכשיר.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'לא הצלחנו לאמת את הטוקן.')
+    } finally {
+      setChecking(false)
+    }
   }
 
-  const turn = telegram.status === 'code' ? left / 90 : 0
+  async function saveToken() {
+    const clean = token.trim()
+    if (!clean) return
+    setSaving(true)
+    try {
+      if (live) {
+        const saved = await linkTelegram(assistantId!, clean)
+        dispatch({
+          type: 'telegram',
+          telegram: {
+            status: 'connected',
+            masked: saved.masked ?? `•••• ${clean.slice(-4)}`,
+            bot: saved.bot ?? validatedBot,
+            syncState: (saved.syncState as typeof telegram.syncState) ?? 'pending',
+            lastMessageAt: '',
+            syncError: '',
+          },
+        })
+        setToken('')
+        setValidatedBot('')
+        toast('שמרנו את הבוט. העוזר מסנכרן את הערוץ בענן.')
+        return
+      }
+      dispatch({
+        type: 'telegram',
+        telegram: {
+          status: 'connected',
+          masked: `•••• ${clean.slice(-4)}`,
+          bot: validatedBot || '@demo_bot',
+          syncState: '',
+          lastMessageAt: '',
+          syncError: '',
+        },
+      })
+      setToken('')
+      toast(state.demo ? 'הטוקן נשאר במכשיר.' : 'שמרנו בהדגמה.')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'לא הצלחנו לשמור את הטוקן.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const syncLabel =
+    telegram.syncState === 'synced'
+      ? 'מחובר בענן'
+      : telegram.syncState === 'pending'
+        ? 'מסנכרן לענן…'
+        : telegram.syncState === 'error'
+          ? 'שגיאת סנכרון'
+          : ''
 
   return (
     <section className="page channels" id="main">
@@ -66,7 +151,7 @@ export function Channels() {
           <p className="eyebrow">ערוצים</p>
           <h1>איפה עוד אפשר לדבר</h1>
           <p className="lead left">
-            השיחה כאן היא הבית. <bdi>Telegram</bdi> מתחבר דרך בוט שלכם. <bdi>WhatsApp</bdi> עדיין לא.
+            השיחה כאן היא הבית. <bdi>Telegram</bdi> מתחבר דרך בוט משלכם. <bdi>WhatsApp</bdi> עדיין לא.
           </p>
         </div>
       </header>
@@ -81,7 +166,7 @@ export function Channels() {
                 <bdi>Telegram</bdi>
               </h2>
               <p>
-                בוט משלכם, דרך <bdi>BotFather</bdi>. לא בוט משותף של <bdi>JustUp</bdi>.
+                בוט משלכם מ־<bdi>BotFather</bdi>. הטוקן נשמר מוצפן ולא מופיע בלוגים.
               </p>
             </div>
           </header>
@@ -89,72 +174,81 @@ export function Channels() {
             <li className={telegram.status === 'idle' ? 'on' : 'done'}>
               <span>1</span>
               <div>
-                <strong>פותחים את BotFather</strong>
+                <strong>יוצרים בוט ב־BotFather</strong>
                 <p>
-                  ב־Telegram, אצל <bdi>@BotFather</bdi>. זה החשבון הרשמי. לא שולחים לו סיסמה.
+                  ב־Telegram אצל <bdi>@BotFather</bdi> שולחים <bdi dir="ltr">/newbot</bdi> ובוחרים שם משתמש שמסתיים ב־
+                  <bdi>bot</bdi>.
                 </p>
               </div>
             </li>
-            <li className={telegram.status === 'idle' ? '' : 'done'}>
+            <li className={validatedBot || telegram.status === 'connected' ? 'done' : telegram.status === 'idle' ? 'on' : ''}>
               <span>2</span>
               <div>
-                <strong>יוצרים בוט</strong>
-                <p>
-                  שולחים <bdi dir="ltr">/newbot</bdi>, בוחרים שם, ואז שם משתמש שמסתיים ב־<bdi>bot</bdi>.
-                </p>
-              </div>
-            </li>
-            <li className={telegram.status === 'code' || telegram.status === 'connected' ? 'done' : telegram.status === 'idle' ? 'on' : ''}>
-              <span>3</span>
-              <div>
-                <strong>מעתיקים את הטוקן לכאן</strong>
-                <p>הטוקן הוא סוד. בהדגמה הוא לא יוצא מהדפדפן, ולא נשמר אחרי שמסתירים אותו.</p>
-                {telegram.status === 'idle' ? (
+                <strong>מדביקים את הטוקן ומאמתים</strong>
+                <p>לוחצים «בודקים מול Telegram» — נראה את שם הבוט לפני שמירה.</p>
+                {telegram.status !== 'connected' ? (
                   <form
                     className="token-form"
                     onSubmit={(event) => {
                       event.preventDefault()
-                      acceptToken(token)
+                      void checkToken()
                     }}
                   >
                     <label className="field">
-                      <span>טוקן</span>
+                      <span>טוקן הבוט</span>
                       <input
                         value={token}
                         onChange={(event) => setToken(event.target.value)}
                         type="password"
                         autoComplete="off"
                         dir="ltr"
-                        placeholder="123456:demo"
+                        placeholder="123456789:AAH…"
                         spellCheck={false}
                       />
                     </label>
+                    {validatedBot ? (
+                      <p className="field-ok">
+                        הבוט שזיהינו: <bdi dir="ltr">{validatedBot}</bdi>
+                      </p>
+                    ) : null}
                     {error ? <p className="field-error">{error}</p> : null}
                     <div className="row-actions">
-                      <button className="btn primary" type="submit">
-                        המשך לקוד
+                      <button className="btn primary" type="submit" disabled={checking}>
+                        {checking ? 'בודקים…' : 'בודקים מול Telegram'}
                       </button>
                       <button
                         className="btn ghost"
                         type="button"
-                        onClick={() => acceptToken('0000000000:DEMO-NOT-A-REAL-TOKEN')}
+                        disabled={checking || saving}
+                        onClick={() => {
+                          setToken('0000000000:DEMO-NOT-A-REAL-TOKEN')
+                          setValidatedBot('@demo_bot')
+                        }}
                       >
                         טוקן לדוגמה
                       </button>
                     </div>
+                    <button
+                      className="btn primary wide"
+                      type="button"
+                      disabled={!validatedBot || saving}
+                      onClick={() => void saveToken()}
+                    >
+                      {saving ? 'שומרים…' : 'שומרים ומחברים'}
+                    </button>
                   </form>
                 ) : (
                   <p className="masked">
-                    נשמר מקומית <bdi dir="ltr">{telegram.masked}</bdi>
+                    טוקן שמור <bdi dir="ltr">{telegram.masked}</bdi>
                   </p>
                 )}
               </div>
             </li>
-            <li className={telegram.status === 'connected' ? 'done' : telegram.status === 'code' ? 'on' : ''}>
-              <span>4</span>
+            <li className={telegram.status === 'connected' ? 'done' : ''}>
+              <span>3</span>
               <div>
-                <strong>מאשרים עם קוד קצר</strong>
-                <p>הקוד חי 90 שניות. הוא קושר את הבוט לחשבון, ולא נותן גישה לניהול JustUp.</p>
+                <strong>שולחים הודעה לבוט</strong>
+                <p>אחרי שהסנכרון בענן מסתיים, תקבלו תשובה בעברית. ב־DM ראשון אולי תצטרכו לאשר pairing ב־OpenClaw.</p>
               </div>
             </li>
           </ol>
@@ -162,87 +256,80 @@ export function Channels() {
         <aside className="code-card">
           {telegram.status === 'connected' ? (
             <div className="connected">
-              <span className="mark done">
-                <Icon name="check" size={18} />
+              <span className={cx('mark', telegram.syncState === 'error' ? 'warn' : 'done')}>
+                <Icon name={telegram.syncState === 'error' ? 'shield' : 'check'} size={18} />
               </span>
               <h2>Telegram מחובר</h2>
               <p>
-                הבוט <bdi dir="ltr">{telegram.bot}</bdi> מקושר בהדגמה. לא נשלחה הודעה אמיתית.
+                הבוט <bdi dir="ltr">{telegram.bot}</bdi>
+                {syncLabel ? (
+                  <>
+                    {' '}
+                    · <span>{syncLabel}</span>
+                  </>
+                ) : null}
               </p>
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={() => {
-                  void confirm({
-                    title: 'לנתק את Telegram?',
-                    body: 'בהדגמה זה רק משנה את המצב על המסך.',
-                    confirm: 'ניתוק',
-                    danger: true,
-                  }).then((ok) => {
-                    if (!ok) return
-                    dispatch({ type: 'telegram', telegram: { status: 'idle', masked: '', bot: '', code: '', expiresAt: 0 } })
-                    toast('Telegram נותק בהדגמה')
-                  })
-                }}
-              >
-                ניתוק
-              </button>
-            </div>
-          ) : telegram.status === 'code' ? (
-            <>
-              <div className="code-top">
-                <svg viewBox="0 0 48 48" className="ring-svg" aria-hidden="true">
-                  <circle cx="24" cy="24" r="18" />
-                  <circle cx="24" cy="24" r="18" style={{ strokeDasharray: `${2 * Math.PI * 18}`, strokeDashoffset: `${2 * Math.PI * 18 * (1 - (expired ? 0 : turn))}` }} />
-                </svg>
-                <div>
-                  <p>{expired ? 'הקוד פג' : 'קוד חיבור'}</p>
-                  <strong dir="ltr">{telegram.code}</strong>
-                </div>
-              </div>
-              <p className="count">{expired ? 'צריך קוד חדש לפני שממשיכים.' : `${left} שניות נשארו`}</p>
-              <button
-                type="button"
-                className="btn primary wide"
-                disabled={expired}
-                onClick={() => {
-                  dispatch({
-                    type: 'telegram',
-                    telegram: { ...telegram, status: 'connected', bot: '@or_studio_bot' },
-                  })
-                  toast('Telegram מחובר בהדגמה')
-                }}
-              >
-                הקוד אומת
-              </button>
+              {telegram.lastMessageAt ? (
+                <p className="count">הודעה אחרונה: {formatWhen(telegram.lastMessageAt)}</p>
+              ) : (
+                <p className="count">עדיין לא ראינו הודעה מהבוט.</p>
+              )}
+              {telegram.syncError ? <p className="field-error">{telegram.syncError}</p> : null}
               <div className="row-actions">
                 <button
                   type="button"
-                  className="btn text"
-                  onClick={() =>
+                  className="btn ghost"
+                  onClick={() => {
                     dispatch({
                       type: 'telegram',
-                      telegram: { ...telegram, code: linkCode(), expiresAt: Date.now() + 90_000 },
+                      telegram: {
+                        ...telegram,
+                        status: 'idle',
+                      },
                     })
-                  }
+                    setToken('')
+                    setValidatedBot('')
+                    toast('אפשר להדביק טוקן חדש כדי לסובב.')
+                  }}
                 >
-                  <Icon name="refresh" size={16} />
-                  קוד חדש
+                  סיבוב טוקן
                 </button>
                 <button
                   type="button"
-                  className="btn text"
-                  onClick={() => dispatch({ type: 'telegram', telegram: { ...telegram, expiresAt: Date.now() - 1000 } })}
+                  className="btn ghost"
+                  onClick={() => {
+                    void confirm({
+                      title: 'לנתק את Telegram?',
+                      body: 'הבוט יפסיק לקבל תשובות מהעוזר בענן.',
+                      confirm: 'ניתוק',
+                      danger: true,
+                    }).then(async (ok) => {
+                      if (!ok) return
+                      if (live) await unlinkTelegram(assistantId!)
+                      dispatch({
+                        type: 'telegram',
+                        telegram: {
+                          status: 'idle',
+                          masked: '',
+                          bot: '',
+                          syncState: '',
+                          lastMessageAt: '',
+                          syncError: '',
+                        },
+                      })
+                      toast('Telegram נותק')
+                    })
+                  }}
                 >
-                  הדגמת תפוגה
+                  ניתוק
                 </button>
               </div>
-            </>
+            </div>
           ) : (
             <div className="connected quiet">
               <Icon name="clock" />
-              <h2>הקוד יופיע כאן</h2>
-              <p>אחרי הטוקן. הוא קצר־חיים, ובכוונה.</p>
+              <h2>סטטוס החיבור</h2>
+              <p>אחרי שמירה תראו כאן אם הבוט עלה בענן ומתי הגיעה הודעה אחרונה.</p>
             </div>
           )}
           <article className={cx('soon')}>

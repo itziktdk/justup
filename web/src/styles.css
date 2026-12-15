@@ -214,6 +214,7 @@ html[data-theme='dark'] .demo-bar { background: rgba(255, 255, 255, 0.06); color
 textarea { resize: none; line-height: 1.5; }
 .field input:focus, textarea:focus, select:focus, .rename:focus { border-color: #3d6ef6; box-shadow: 0 0 0 4px var(--blue-soft); }
 .field-error { color: var(--danger); font-size: 13px; margin-top: 8px; }
+.field-ok { color: var(--accent); font-size: 13px; margin-top: 8px; }
 
 .orbit { width: 220px; height: 220px; position: relative; display: grid; place-items: center; margin-bottom: 8px; }
 .ring { position: absolute; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--link) 45%, transparent); animation: spin 14s linear infinite; }

@@ -4,9 +4,11 @@
   "type": "module",
   "scripts": {
     "start": "node index.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs telegram-channel.test.mjs"
   },
   "dependencies": {
+    "@azure/identity": "^4.5.0",
+    "@azure/keyvault-secrets": "^4.9.0",
     "@kubernetes/client-node": "^1.0.0",
     "pg": "^8.13.1"
   }

@@ -66,7 +66,12 @@ export async function migrate(): Promise<void> {
     const sqlPath = join(here, '../migrations/001_init.sql')
     const sql = readFileSync(sqlPath, 'utf8')
     await client.query('BEGIN')
-    for (const mig of ['001_init', '002_tenant_meta', '003_tenant_deleting'] as const) {
+    const migSqlFile: Record<string, string> = {
+      '002_tenant_meta': '002_tenant_meta.sql',
+      '003_tenant_deleting': '003_tenant_deleting.sql',
+      '004_telegram_sync': '004_telegram_sync.sql',
+    }
+    for (const mig of ['001_init', '002_tenant_meta', '003_tenant_deleting', '004_telegram_sync'] as const) {
       if (mig === '001_init' && (await coreSchemaReady(client))) {
         const existing = await client.query<{ id: string }>(
           'SELECT id FROM schema_migrations WHERE id = $1',
@@ -92,6 +97,21 @@ export async function migrate(): Promise<void> {
           continue
         }
       }
+      if (mig === '004_telegram_sync') {
+        const col = await client.query(
+          `SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'channels' AND column_name = 'updated_at'`,
+        )
+        if (col.rowCount) {
+          const existing = await client.query<{ id: string }>(
+            'SELECT id FROM schema_migrations WHERE id = $1',
+            [mig],
+          )
+          if (!existing.rowCount) {
+            await client.query('INSERT INTO schema_migrations (id) VALUES ($1)', [mig])
+          }
+          continue
+        }
+      }
       const existing = await client.query<{ id: string }>(
         'SELECT id FROM schema_migrations WHERE id = $1',
         [mig],
@@ -100,8 +120,7 @@ export async function migrate(): Promise<void> {
       if (mig === '001_init') {
         await client.query(sql)
       } else {
-        const file = mig === '002_tenant_meta' ? '002_tenant_meta.sql' : '003_tenant_deleting.sql'
-        await client.query(readFileSync(join(here, '../migrations', file), 'utf8'))
+        await client.query(readFileSync(join(here, '../migrations', migSqlFile[mig]), 'utf8'))
       }
       await client.query(
         `INSERT INTO schema_migrations (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`,

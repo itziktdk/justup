@@ -1,5 +1,6 @@
 import { Pool } from 'pg'
 import * as k8s from '@kubernetes/client-node'
+import { resolveBotTokenFromConfig } from './channel-secrets.mjs'
 import {
   buildOpenClawDeployment,
   isValidTenantNamespace,
@@ -9,6 +10,7 @@ import {
   tenantNamespace,
   tenantNetworkPolicies,
 } from './provisioner-lib.mjs'
+import { applyTelegramEgress, syncTelegramChannel } from './telegram-channel.mjs'
 
 const POLL_MS = Number(process.env.POLL_MS ?? 8000)
 const MODEL_PROXY_URL = process.env.MODEL_PROXY_URL ?? 'http://model-proxy.justup-system.svc.cluster.local:8080'
@@ -103,6 +105,7 @@ async function applyTenant(assistantId, tenantKey) {
   )
 
   await applyNetworkPolicies(ns)
+  await applyTelegramEgress(netApi, ns)
 
   return { ns, token }
 }
@@ -151,6 +154,78 @@ async function namespaceGone(ns, timeoutMs = 180_000) {
     await new Promise((r) => setTimeout(r, 5000))
   }
   return false
+}
+
+async function syncChannelTick() {
+  const stale = await db.query(
+    `SELECT t.assistant_id, t.namespace, c.config, c.updated_at
+     FROM tenants t
+     JOIN channels c ON c.assistant_id = t.assistant_id AND c.type = 'telegram' AND c.enabled = true
+     WHERE t.status = 'ready' AND t.namespace IS NOT NULL
+       AND (t.channels_synced_at IS NULL OR c.updated_at > t.channels_synced_at)
+     LIMIT 5`,
+  )
+  for (const row of stale.rows) {
+    const assistantId = row.assistant_id
+    const ns = row.namespace
+    const tenantKey = assistantId.replace(/-/g, '').slice(0, 8)
+    try {
+      const botToken = await resolveBotTokenFromConfig(row.config)
+      if (row.config?.demo) {
+        await db.query(
+          `UPDATE tenants SET channels_synced_at = now(), updated_at = now() WHERE assistant_id = $1`,
+          [assistantId],
+        )
+        continue
+      }
+      const base = openclawConfig(tenantKey, MODEL_PROXY_URL)
+      await syncTelegramChannel({ k8sApi, appsApi, ns, baseOpenClaw: base, botToken })
+      await db.query(
+        `UPDATE channels SET config = jsonb_set(COALESCE(config, '{}'::jsonb), '{syncState}', '"synced"'::jsonb)
+         WHERE assistant_id = $1 AND type = 'telegram'`,
+        [assistantId],
+      )
+      await db.query(
+        `UPDATE tenants SET channels_synced_at = now(), updated_at = now() WHERE assistant_id = $1`,
+        [assistantId],
+      )
+      console.log(JSON.stringify({ event: 'telegram_synced', assistantId, ns, enabled: Boolean(botToken) }))
+    } catch (err) {
+      console.error(JSON.stringify({ event: 'telegram_sync_error', assistantId, error: String(err) }))
+      await db.query(
+        `UPDATE channels SET config = jsonb_set(
+           jsonb_set(COALESCE(config, '{}'::jsonb), '{syncState}', '"error"'::jsonb),
+           '{syncError}', to_jsonb($2::text)
+         )
+         WHERE assistant_id = $1 AND type = 'telegram'`,
+        [assistantId, String(err).slice(0, 400)],
+      )
+    }
+  }
+
+  const disabled = await db.query(
+    `SELECT t.assistant_id, t.namespace, c.updated_at
+     FROM tenants t
+     JOIN channels c ON c.assistant_id = t.assistant_id AND c.type = 'telegram' AND c.enabled = false
+     WHERE t.status = 'ready' AND t.namespace IS NOT NULL
+       AND (t.channels_synced_at IS NULL OR c.updated_at > t.channels_synced_at)
+     LIMIT 5`,
+  )
+  for (const row of disabled.rows) {
+    const assistantId = row.assistant_id
+    const ns = row.namespace
+    const tenantKey = assistantId.replace(/-/g, '').slice(0, 8)
+    try {
+      const base = openclawConfig(tenantKey, MODEL_PROXY_URL)
+      await syncTelegramChannel({ k8sApi, appsApi, ns, baseOpenClaw: base, botToken: null })
+      await db.query(`UPDATE tenants SET channels_synced_at = now(), updated_at = now() WHERE assistant_id = $1`, [
+        assistantId,
+      ])
+      console.log(JSON.stringify({ event: 'telegram_removed', assistantId, ns }))
+    } catch (err) {
+      console.error(JSON.stringify({ event: 'telegram_remove_error', assistantId, error: String(err) }))
+    }
+  }
 }
 
 async function provisionTick() {
@@ -256,6 +331,7 @@ console.log(
 while (true) {
   try {
     await tick()
+    await syncChannelTick()
   } catch (err) {
     console.error('tick error', err)
   }
