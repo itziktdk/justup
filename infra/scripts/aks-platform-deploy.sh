@@ -48,7 +48,10 @@ k8s_apply_bundle() {
       names="$names $(basename "$f")"
     done
     names="${names# }"
-    local cmd="kubectl apply -f ${names// / -f }"
+    local cmd="kubectl apply"
+    for n in $names; do
+      cmd="$cmd -f $n"
+    done
     aks_invoke "$cmd" "${files[@]}"
   else
     kubectl apply -f "$dir"
@@ -79,6 +82,16 @@ ACR_ID=$(az acr show -g "$RG" -n "$ACR" --query id -o tsv)
 KUBELET=$(az aks show -g "$RG" -n "$AKS" --query identityProfile.kubeletidentity.objectId -o tsv)
 az role assignment create --assignee-object-id "$KUBELET" --assignee-principal-type ServicePrincipal \
   --role AcrPull --scope "$ACR_ID" 2>/dev/null || echo "AcrPull already assigned"
+
+echo "AKS cluster identity Network Contributor on VNet (internal LoadBalancer)"
+VNET_NAME=$(az network vnet list -g "$RG" --query "[?contains(name,'vnet-justup')].name | [0]" -o tsv)
+if [ -n "$VNET_NAME" ]; then
+  VNET_ID=$(az network vnet show -g "$RG" -n "$VNET_NAME" --query id -o tsv)
+  CLUSTER_OID=$(az aks show -g "$RG" -n "$AKS" --query identity.principalId -o tsv)
+  az role assignment create --assignee-object-id "$CLUSTER_OID" --assignee-principal-type ServicePrincipal \
+    --role "Network Contributor" --scope "$VNET_ID" 2>/dev/null || echo "Network Contributor already assigned"
+  sleep 20
+fi
 
 if ! az identity show -g "$RG" -n "$IDENTITY_NAME" -o none 2>/dev/null; then
   az identity create -g "$RG" -n "$IDENTITY_NAME" -l "$LOCATION" -o none
@@ -132,14 +145,21 @@ for f in model-proxy.yaml tenant-router.yaml provisioner.yaml; do
       "$K8S_DIR/$f" > "$TMP/$f"
 done
 
+echo "Recreate tenant-router Service (internal LB subnet annotation)"
+if [ "$K8S_MODE" = invoke ]; then
+  aks_invoke "kubectl -n justup-system delete svc tenant-router --ignore-not-found=true" || true
+else
+  kubectl -n justup-system delete svc tenant-router --ignore-not-found=true || true
+fi
+
 k8s_apply_bundle "$TMP"
 
 echo "Waiting for tenant-router internal IP..."
 WAIT_ROUNDS=60
-WAIT_SLEEP=10
+WAIT_SLEEP=15
 if [ "$K8S_MODE" = invoke ]; then
-  WAIT_ROUNDS=24
-  WAIT_SLEEP=20
+  WAIT_ROUNDS=36
+  WAIT_SLEEP=25
 fi
 for i in $(seq 1 "$WAIT_ROUNDS"); do
   IP=$(k8s_tenant_router_ip)
@@ -148,12 +168,23 @@ for i in $(seq 1 "$WAIT_ROUNDS"); do
     echo "tenant_router_ip=$IP" >> "${GITHUB_OUTPUT:-/dev/null}"
     exit 0
   fi
+  if [ "$((i % 6))" -eq 0 ]; then
+    echo "Still waiting for ILB (round $i/$WAIT_ROUNDS)..."
+    if [ "$K8S_MODE" = invoke ]; then
+      aks_invoke "kubectl -n justup-system get pods,svc -l app=tenant-router -o wide" || true
+    else
+      kubectl -n justup-system get pods,svc -l app=tenant-router -o wide || true
+    fi
+  fi
   sleep "$WAIT_SLEEP"
 done
 echo "::error::tenant-router ILB IP not assigned"
 if [ "$K8S_MODE" = invoke ]; then
-  aks_invoke "kubectl -n justup-system get svc tenant-router -o yaml"
+  aks_invoke "kubectl -n justup-system describe svc tenant-router" || true
+  aks_invoke "kubectl -n justup-system get pods -o wide" || true
+  aks_invoke "kubectl -n justup-system get events --sort-by=.lastTimestamp | tail -20" || true
 else
-  kubectl -n justup-system get svc tenant-router -o yaml
+  kubectl -n justup-system describe svc tenant-router
+  kubectl -n justup-system get pods -o wide
 fi
 exit 1
