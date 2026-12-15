@@ -26,7 +26,7 @@ permissions:
 
 concurrency:
   group: justup-prod-deploy
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   AZURE_RG: rg-justup-prod
@@ -359,6 +359,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: azure/login@v2
