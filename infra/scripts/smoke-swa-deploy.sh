@@ -81,6 +81,16 @@ if [ "$CODE" = "405" ]; then
   echo "::error::SWA /api/v1/auth/signup returned HTTP 405"
   exit 1
 fi
+if [ "$CODE" = "404" ]; then
+  echo "::error::SWA /api/v1/auth/signup returned HTTP 404 (API route not wired)"
+  cat /tmp/swa-signup.json
+  exit 1
+fi
+if ! grep -qE '^\s*\{' /tmp/swa-signup.json; then
+  echo "::error::SWA /api/v1/auth/signup did not return JSON"
+  head -5 /tmp/swa-signup.json
+  exit 1
+fi
 echo "signup probe HTTP $CODE (body $(wc -c </tmp/swa-signup.json) bytes)"
 
 if [ -n "$GATEWAY" ]; then
