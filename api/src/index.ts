@@ -31,8 +31,6 @@ const healthPayload = () => ({
 root.get('/health', (c) => c.json(healthPayload()))
 root.get('/healthz', (c) => c.json(healthPayload()))
 api.get('/v1/health', (c) => c.json(healthPayload()))
-root.route('/api', api)
-root.route('/', api)
 
 api.get('/v1/version', (c) =>
   c.json({
@@ -96,6 +94,9 @@ api.post('/v1/chat', async (c) => {
     model: deployment,
   })
 })
+
+root.route('/api', api)
+root.route('/', api)
 
 const port = Number(process.env.PORT ?? 8080)
 serve({ fetch: root.fetch, port })
