@@ -16,25 +16,9 @@ module.exports = async function (context, req) {
     return
   }
 
-  let apiSubpath = (req.params && req.params.path) || ''
-  const original =
-    req.headers['x-ms-original-url'] ||
-    req.headers['x-original-url'] ||
-    req.headers['x-forwarded-url'] ||
-    ''
-  if (original) {
-    try {
-      const p = original.startsWith('http') ? new URL(original).pathname : original
-      apiSubpath = p.replace(/^\/api\/?/, '')
-    } catch {
-      apiSubpath = original.replace(/^\/api\/?/, '')
-    }
-  } else if (req.url) {
-    const p = req.url.split('?')[0]
-    apiSubpath = p.replace(/^\/api\/?/, '').replace(/^\/proxy\/?/, '')
-  }
+  const tail = (req.params && req.params.path) || ''
   const query = req.url && req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''
-  const target = `${gateway}/api/${apiSubpath}${query}`
+  const target = `${gateway}/api/v1/${tail}${query}`
 
   const headers = {}
   for (const [key, value] of Object.entries(req.headers || {})) {
@@ -57,7 +41,7 @@ module.exports = async function (context, req) {
   try {
     resp = await fetch(target, init)
   } catch (err) {
-    context.log('proxy fetch failed', err)
+    context.log('apim proxy fetch failed', err)
     context.res = { status: 502, body: { error: 'Upstream request failed' } }
     return
   }
