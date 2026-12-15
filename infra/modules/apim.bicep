@@ -208,6 +208,7 @@ resource subscription 'Microsoft.ApiManagement/service/subscriptions@2024-06-01-
 }
 
 output gatewayUrl string = apim.properties.gatewayUrl
+output apimResourceId string = apim.id
 output apimName string = apim.name
 output apimPrincipalId string = apim.identity.principalId
 output subscriptionName string = subscription.name
