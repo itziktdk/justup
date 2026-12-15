@@ -101,14 +101,14 @@ jobs:
             --resource-group "$AZURE_RG" \
             --template-file infra/main.bicep \
             --parameters infra/main.bicepparam \
-            --parameters deployContainerApp=false deployApim=false deployBudget=false acrSku=Basic \
+            --parameters deployContainerApp=false deployApim=false deployBudget=false deployPostgres=false deployAks=false acrSku=Basic \
             --name "justup-core-${{ github.run_number }}"; then
             echo "::warning::ACR Basic rejected; keeping Premium SKU"
             az deployment group create \
               --resource-group "$AZURE_RG" \
               --template-file infra/main.bicep \
               --parameters infra/main.bicepparam \
-              --parameters deployContainerApp=false deployApim=false deployBudget=false acrSku=Premium \
+              --parameters deployContainerApp=false deployApim=false deployBudget=false deployPostgres=false deployAks=false acrSku=Premium \
               --name "justup-core-acr-${{ github.run_number }}"
           fi
       - name: Deploy monthly budget (best effort)
