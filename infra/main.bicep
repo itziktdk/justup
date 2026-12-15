@@ -164,7 +164,7 @@ var apiBackendHost = deployContainerApp
   ? containerApps!.outputs.ingressFqdn
   : (deployApim ? existingApiApp!.properties.configuration.ingress.fqdn : 'localhost')
 
-var apiBackendForwardUrl = 'https://${apiBackendHost}'
+var apiBackendForwardUrl = 'http://${apiBackendHost}'
 
 module staticWeb 'modules/static-web.bicep' = {
   name: 'static-web'

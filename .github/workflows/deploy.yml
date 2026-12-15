@@ -163,6 +163,8 @@ jobs:
             --parameters infra/main.bicepparam \
             --parameters deployContainerApp=true deployApim=false deployBudget=false acrSku=Premium imageTag="${{ github.sha }}" \
             --name "justup-aca-${{ github.run_number }}"
+      - name: Verify CAE private DNS
+        run: bash infra/scripts/verify-cae-dns.sh
       - name: Refresh Azure login (OIDC token expires ~5 min)
         uses: azure/login@v2
         with:

@@ -100,7 +100,7 @@ resource apiJustup 'Microsoft.ApiManagement/service/apis@2024-06-01-preview' = {
       'https'
     ]
     subscriptionRequired: false
-    serviceUrl: 'https://${backendHost}'
+    serviceUrl: 'http://${backendHost}'
     format: 'openapi+json'
     value: loadTextContent('../../openapi/justup-api.json')
   }

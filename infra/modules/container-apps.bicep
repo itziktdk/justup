@@ -171,7 +171,7 @@ resource acrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 
 output managedIdentityPrincipalId string = apiApp.identity.principalId
 output ingressFqdn string = apiApp.properties.configuration.ingress.fqdn
-output internalFqdn string = 'https://${apiApp.properties.configuration.ingress.fqdn}'
+output internalFqdn string = 'http://${apiApp.properties.configuration.ingress.fqdn}'
 output caeDefaultDomain string = cae.properties.defaultDomain
 output caeStaticIp string = cae.properties.staticIp
 output containerAppName string = apiApp.name
