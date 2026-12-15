@@ -478,7 +478,7 @@ jobs:
             --subscription-id justup-prod-sub \
             --primary-key || az rest --method post \
             --url "https://management.azure.com/subscriptions/${{ vars.AZURE_SUBSCRIPTION_ID }}/resourceGroups/${AZURE_RG}/providers/Microsoft.ApiManagement/service/apim-justup-prod/subscriptions/justup-prod-sub/regeneratePrimaryKey?api-version=2022-08-01"
-          KEY=$(az apim subscription show -g "$AZURE_RG" --service-name apim-justup-prod -n justup-prod-sub --query primaryKey -o tsv)
+          KEY=$(az apim subscription show -g "$AZURE_RG" --service-name apim-justup-prod --sid justup-prod-sub --query primaryKey -o tsv)
           echo "::add-mask::$KEY"
           az staticwebapp appsettings set -n swa-justup-prod -g "$AZURE_RG" \
             --setting-names "APIM_GATEWAY_URL=${GATEWAY}" "APIM_SUBSCRIPTION_KEY=${KEY}" >/dev/null

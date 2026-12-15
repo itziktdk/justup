@@ -87,7 +87,7 @@ if [ -n "$GATEWAY" ]; then
   GATEWAY="${GATEWAY%/}"
   ORIGIN="$SWA_URL"
   echo "APIM CORS smoke (justup-web) origin=$ORIGIN"
-  KEY=$(az apim subscription show -g "${AZURE_RG:-rg-justup-prod}" --service-name apim-justup-prod -n justup-prod-sub --query primaryKey -o tsv 2>/dev/null || true)
+  KEY=$(az apim subscription show -g "${AZURE_RG:-rg-justup-prod}" --service-name apim-justup-prod --sid justup-prod-sub --query primaryKey -o tsv 2>/dev/null || true)
   CURL_APIM=(--connect-timeout 15 --max-time 30 -fsS)
   if [ -n "$KEY" ]; then
     CURL_APIM+=(-H "Ocp-Apim-Subscription-Key: $KEY")
