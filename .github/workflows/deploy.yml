@@ -186,7 +186,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 45
+    timeout-minutes: 90
     outputs:
       tenant_router_url: ${{ steps.platform.outputs.tenant_router_url }}
     steps:
