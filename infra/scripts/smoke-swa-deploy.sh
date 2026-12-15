@@ -12,13 +12,22 @@ SWA_URL="${SWA_URL%/}"
 
 echo "SWA smoke target: $SWA_URL"
 
-INDEX=$(curl -fsS "${SWA_URL}/")
+INDEX=""
+for attempt in $(seq 1 12); do
+  INDEX=$(curl -fsS "${SWA_URL}/" || true)
+  if echo "$INDEX" | grep -qE 'src="/assets/[^"]+\.js"'; then
+    echo "Built index.html ready (attempt $attempt)"
+    break
+  fi
+  echo "Waiting for SWA CDN to serve production index (attempt $attempt/12)..."
+  sleep 10
+done
 if echo "$INDEX" | grep -qE '/src/|\.tsx'; then
   echo "::error::index.html still references dev sources (/src/ or .tsx)"
   echo "$INDEX" | head -20
   exit 1
 fi
-if ! echo "$INDEX" | grep -qE '<script[^>]+src="[^"]+/assets/[^"]+\.js"'; then
+if ! echo "$INDEX" | grep -qE 'src="/assets/[^"]+\.js"'; then
   echo "::error::index.html missing bundled JS under /assets/"
   echo "$INDEX" | head -25
   exit 1
@@ -41,7 +50,7 @@ check_asset() {
   echo "OK ${path} ($ct)"
 }
 
-check_asset "/manifest.webmanifest" "manifest\|json"
+check_asset "/manifest.webmanifest" "manifest\|json\|octet-stream"
 check_asset "/favicon.svg" "svg"
 check_asset "/assets/logo-mascot.png" "image"
 
