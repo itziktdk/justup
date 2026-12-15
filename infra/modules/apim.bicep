@@ -161,7 +161,6 @@ resource productWeb 'Microsoft.ApiManagement/service/products@2024-06-01-preview
     displayName: 'JustUp Web UI'
     description: 'Browser access for SWA (CORS + rate limits, no subscription key)'
     subscriptionRequired: false
-    approvalRequired: false
     state: 'published'
   }
 }
