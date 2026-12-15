@@ -222,12 +222,13 @@ module caeDns 'modules/cae-dns.bicep' = if (deployContainerApp || deployApim) {
   }
 }
 
-var apiBackendHost = deployContainerApp
-  ? containerApps!.outputs.ingressFqdn
-  : (deployApim ? existingApiApp!.properties.configuration.ingress.fqdn : 'localhost')
+@description('Internal CAE ingress hostname (private DNS ca-*-api.internal.<cae domain>).')
+var apiInternalIngressHost = 'ca-${prefix}-api.internal.${caeDefaultDomain}'
 
-@description('APIM backend base URL uses CAE static IP; Host header stays on app ingress FQDN.')
-var apiBackendForwardUrl = 'http://${caeStaticIp}'
+var apiBackendHost = apiInternalIngressHost
+
+@description('APIM backend targets internal CAE DNS; Host header matches internal ingress.')
+var apiBackendForwardUrl = 'http://${apiInternalIngressHost}'
 
 module staticWeb 'modules/static-web.bicep' = {
   name: 'static-web'

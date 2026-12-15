@@ -9,7 +9,7 @@ Last updated: 2025-12-15 (unblocking deploy concurrency)
 | Signup/login (argon2id, httpOnly cookies) | Shipped |
 | PostgreSQL B1ms private VNet | Bicep + CI `deploy-data-aks` |
 | SWA `/api` → APIM proxy | Shipped |
-| Prod verification | Pending green deploy (ACA KV fix merged PR #5; AKS platform uses command invoke) |
+| Prod verification | APIM internal CAE host fix in PR (smoke timed out on static IP backend) |
 
 ## S2 — Automatic assistant provisioning
 
