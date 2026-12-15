@@ -1,6 +1,6 @@
 # JustUp product build status
 
-Last updated: 2025-12-15 (deploy run #47 fixes in progress)
+Last updated: 2025-12-15 (unblocking deploy concurrency)
 
 ## S1 — Real accounts and data
 
