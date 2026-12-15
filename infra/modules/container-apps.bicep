@@ -26,6 +26,20 @@ resource apiIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-3
   location: location
 }
 
+resource kv 'Microsoft.KeyVault/vaults@2023-07-01' existing = if (enableDatabase && !empty(keyVaultName)) {
+  name: keyVaultName
+}
+
+resource kvSecretsUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableDatabase && !empty(keyVaultName)) {
+  name: guid(subscription().id, resourceGroup().name, keyVaultName, apiIdentityName, 'kv-secrets-user')
+  scope: kv!
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')
+    principalId: apiIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
 resource cae 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: caeName
   location: location
@@ -58,6 +72,9 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
   }
   dependsOn: [
     acrPull
+    ...(enableDatabase && !empty(keyVaultName) ? [
+      kvSecretsUser
+    ] : [])
   ]
   properties: {
     managedEnvironmentId: cae.id
@@ -80,12 +97,12 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
             {
               name: 'postgres-password'
               keyVaultUrl: '${keyVaultBaseUrl}postgres-admin-password'
-              identity: 'system'
+              identity: apiIdentity.id
             }
             {
               name: 'session-secret'
               keyVaultUrl: '${keyVaultBaseUrl}session-hmac-secret'
-              identity: 'system'
+              identity: apiIdentity.id
             }
           ]
         : []

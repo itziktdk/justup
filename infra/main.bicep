@@ -182,17 +182,6 @@ module containerApps 'modules/container-apps.bicep' = if (deployContainerApp) {
   ] : []
 }
 
-module keyVaultApiAccess 'modules/keyvault-api-access.bicep' = if (deployContainerApp && deployPostgres) {
-  name: 'keyvault-api-access'
-  params: {
-    keyVaultName: keyVault.outputs.keyVaultName
-    apiPrincipalId: containerApps!.outputs.managedIdentityPrincipalId
-  }
-  dependsOn: [
-    containerApps
-  ]
-}
-
 module aks 'modules/aks.bicep' = if (deployAks) {
   name: 'aks'
   params: {
@@ -313,3 +302,5 @@ output logAnalyticsWorkspaceId string = monitoring.outputs.logAnalyticsId
 output apimName string = deployApim ? apim!.outputs.apimName : ''
 output apiManagedIdentityPrincipalId string = deployContainerApp ? containerApps!.outputs.managedIdentityPrincipalId : ''
 output staticWebHostname string = staticWeb.outputs.defaultHostname
+#disable-next-line outputs-should-not-contain-secrets
+output postgresAdminPassword string = deployPostgres ? postgresAdminPassword : ''

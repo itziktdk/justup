@@ -1,6 +1,6 @@
 # JustUp product build status
 
-Last updated: 2025-12-15 (autopilot S1–S5 implementation)
+Last updated: 2025-12-15 (deploy run #47 fixes in progress)
 
 ## S1 — Real accounts and data
 
@@ -9,13 +9,13 @@ Last updated: 2025-12-15 (autopilot S1–S5 implementation)
 | Signup/login (argon2id, httpOnly cookies) | Shipped |
 | PostgreSQL B1ms private VNet | Bicep + CI `deploy-data-aks` |
 | SWA `/api` → APIM proxy | Shipped |
-| Prod verification | `web/e2e/s1-auth-prod.spec.ts` + CI `product-e2e` job |
+| Prod verification | Pending green deploy (run #47 failed ACA KV secrets; fix on branch) |
 
 ## S2 — Automatic assistant provisioning
 
 | Item | Status |
 | --- | --- |
-| AKS `aks-justup-prod-we`, Kata pool `tenantkata` | `deployAks=true`, SKU fallback in CI |
+| AKS `aks-justup-prod-we`, Kata pool `tenantkata` | **Deployed** run #47 (`KataMshvVmIsolation`, system `D2as_v6`) |
 | Kubelet → `crjustupprod` AcrPull | `infra/scripts/aks-platform-deploy.sh` |
 | model-proxy (WI → Azure OpenAI) | `services/model-proxy` + k8s manifest |
 | tenant-router internal LB | `services/tenant-router` |
