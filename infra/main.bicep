@@ -226,8 +226,8 @@ var apiBackendHost = deployContainerApp
   ? containerApps!.outputs.ingressFqdn
   : (deployApim ? existingApiApp!.properties.configuration.ingress.fqdn : 'localhost')
 
-@description('APIM backend uses CAE static IP; Host header matches container ingress FQDN.')
-var apiBackendForwardUrl = 'http://${caeStaticIp}'
+@description('APIM backend uses private DNS FQDN (resolves to CAE static IP in VNet); Host matches ingress.')
+var apiBackendForwardUrl = 'http://${apiBackendHost}'
 
 module staticWeb 'modules/static-web.bicep' = {
   name: 'static-web'
