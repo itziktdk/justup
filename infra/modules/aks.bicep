@@ -9,6 +9,7 @@ param tenantPoolVmSize string = 'Standard_D8as_v6'
 
 var clusterName = 'aks-${prefix}-prod-we'
 
+// 2024-09-01 preflight expects KataMshvVmIsolation; runtimeClass kata-vm-isolation remains valid on nodes.
 resource aks 'Microsoft.ContainerService/managedClusters@2024-09-01' = {
   name: clusterName
   location: location
@@ -48,7 +49,7 @@ resource aks 'Microsoft.ContainerService/managedClusters@2024-09-01' = {
         osSKU: 'AzureLinux'
         vnetSubnetID: aksSubnetId
         enableAutoScaling: true
-        workloadRuntime: 'KataVmIsolation'
+        workloadRuntime: 'KataMshvVmIsolation'
       }
     ]
     apiServerAccessProfile: {
