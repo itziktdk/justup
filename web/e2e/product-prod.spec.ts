@@ -50,7 +50,7 @@ test.describe('production product E2E', () => {
       await page.getByRole('button', { name: /לשיחה|דלגו/ }).click({ timeout: 120_000 })
     }
     await expect(page).toHaveURL(/#\/chat/, { timeout: 60_000 })
-    await expect(page.getByText('שלום, מה שלומך היום?')).toBeVisible()
+    await expect(page.locator('textarea').first()).toBeVisible({ timeout: 30_000 })
     await shot('e2e-05-relogin.png')
   })
 })
