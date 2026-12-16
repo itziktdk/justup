@@ -59,6 +59,11 @@ jobs:
       - name: Bicep build
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         run: az bicep build --file infra/main.bicep
+      - name: Ensure Postgres flexible server is running
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        run: |
+          chmod +x infra/scripts/ensure-postgres-ready.sh
+          infra/scripts/ensure-postgres-ready.sh
       - name: What-if
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         run: |
@@ -189,10 +194,20 @@ jobs:
         run: |
           set -euo pipefail
           for ctx in model-proxy tenant-router provisioner; do
-            az acr build --registry "$ACR_NAME" \
-              --image "justup-${ctx}:${{ github.sha }}" \
-              --image "justup-${ctx}:latest" \
-              "services/${ctx}"
+            for attempt in 1 2 3; do
+              if az acr build --registry "$ACR_NAME" \
+                --image "justup-${ctx}:${{ github.sha }}" \
+                --image "justup-${ctx}:latest" \
+                "services/${ctx}"; then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                echo "::error::ACR build failed for justup-${ctx} after 3 attempts"
+                exit 1
+              fi
+              echo "::warning::ACR build for justup-${ctx} attempt $attempt failed, retrying..."
+              sleep 20
+            done
           done
 
   deploy-aks-platform:
