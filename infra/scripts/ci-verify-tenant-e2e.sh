@@ -18,8 +18,16 @@ if [ -z "$FQDN" ]; then
   echo "::error::Container app $APP ingress FQDN not found"
   exit 1
 fi
-API_BASE_URL="http://${FQDN}/api"
-echo "Internal API base: $API_BASE_URL"
+CAE_NAME="${CAE_NAME:-cae-justup-prod}"
+STATIC_IP=$(az containerapp env show -g "$RG" -n "$CAE_NAME" --query properties.staticIp -o tsv)
+if [ -z "$STATIC_IP" ]; then
+  echo "::error::CAE $CAE_NAME staticIp not found"
+  exit 1
+fi
+# AKS command-invoke pods resolve the CAE env via private DNS; routing still needs Host like APIM.
+API_BASE_URL="http://${STATIC_IP}/api"
+ACA_INGRESS_HOST="$FQDN"
+echo "Internal API base: $API_BASE_URL (Host: $ACA_INGRESS_HOST)"
 
 TEST_EMAIL="ci-tenant-$(date +%s)@justup.test"
 TEST_PASSWORD="${TEST_PASSWORD:-Ci-Tenant-$(openssl rand -hex 8)}"
@@ -32,6 +40,7 @@ if ! command -v jq >/dev/null 2>&1; then
   chmod +x /usr/local/bin/jq
 fi
 export API_BASE_URL='$API_BASE_URL'
+export ACA_INGRESS_HOST='$ACA_INGRESS_HOST'
 export TEST_EMAIL='$TEST_EMAIL'
 export TEST_PASSWORD='$TEST_PASSWORD'
 export AKS_RG='$RG'
