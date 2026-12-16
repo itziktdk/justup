@@ -59,8 +59,12 @@ async function healthJson(c: { json: (body: unknown, status?: number) => Respons
   return c.json(payload)
 }
 
+/** ACA/Kubernetes probes — 200 when process is listening (DB checked at startup via migrate()). */
+root.get('/healthz', (c) =>
+  c.json({ status: 'ok', service: 'justup-api', time: new Date().toISOString() }),
+)
+
 root.get('/health', (c) => healthJson(c))
-root.get('/healthz', (c) => healthJson(c))
 api.get('/v1/health', (c) => healthJson(c))
 
 api.get('/v1/version', (c) =>

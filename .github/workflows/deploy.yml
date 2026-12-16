@@ -327,19 +327,31 @@ jobs:
       - name: Wait for API container revision
         run: |
           set -euo pipefail
-          SHORT_SHA="${GITHUB_SHA:0:7}"
           IMAGE="${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${GITHUB_SHA}"
-          for i in $(seq 1 24); do
+          for i in $(seq 1 40); do
+            TEMPLATE=$(az containerapp show -g "$AZURE_RG" -n ca-justup-api \
+              --query "properties.template.containers[0].image" -o tsv)
             ACTIVE=$(az containerapp revision list -g "$AZURE_RG" -n ca-justup-api \
-              --query "[?properties.active].properties.template.containers[0].image | [0]" -o tsv)
-            echo "Active API image (attempt $i/24): $ACTIVE"
+              --query '[?properties.active].properties.template.containers[0].image | [0]' -o tsv)
+            LATEST=$(az containerapp revision list -g "$AZURE_RG" -n ca-justup-api \
+              --query 'sort_by(@, &properties.createdTime)[-1].{image:properties.template.containers[0].image,active:properties.active,health:properties.healthState,running:properties.runningState,replicas:properties.replicas}' -o json)
+            echo "Rollout attempt $i/40: template=$TEMPLATE active=$ACTIVE latest=$LATEST"
             if [ "$ACTIVE" = "$IMAGE" ]; then
-              echo "API revision on expected image."
+              echo "API revision on expected image with traffic."
               exit 0
             fi
-            sleep 15
+            if [ "$TEMPLATE" != "$IMAGE" ]; then
+              echo "::warning::Container app template image not updated yet (want $IMAGE)"
+            fi
+            sleep 20
           done
-          echo "::error::API container not on $IMAGE after wait"
+          echo "::group::Revision list"
+          az containerapp revision list -g "$AZURE_RG" -n ca-justup-api -o table || true
+          echo "::endgroup::"
+          echo "::group::Recent API logs"
+          az containerapp logs show -g "$AZURE_RG" -n ca-justup-api --tail 80 || true
+          echo "::endgroup::"
+          echo "::error::API container not serving traffic on $IMAGE after wait (active=$ACTIVE)"
           exit 1
 
   deploy-apim:
