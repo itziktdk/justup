@@ -75,9 +75,9 @@ export async function applyTelegramEgress(netApi, ns) {
       ],
     },
   }
-  await netApi.replaceNamespacedNetworkPolicy('allow-dns-https-out', ns, egress).catch(() =>
-    netApi.createNamespacedNetworkPolicy(ns, egress),
-  )
+  await netApi
+    .replaceNamespacedNetworkPolicy({ name: 'allow-dns-https-out', namespace: ns, body: egress })
+    .catch(() => netApi.createNamespacedNetworkPolicy({ namespace: ns, body: egress }))
 }
 
 /**
@@ -93,56 +93,39 @@ export async function syncTelegramChannel({ k8sApi, appsApi, ns, baseOpenClaw, b
   const enabled = Boolean(botToken)
 
   if (enabled) {
-    await k8sApi.replaceNamespacedSecret(
-      'openclaw-telegram',
-      ns,
-      {
-        metadata: { name: 'openclaw-telegram', namespace: ns },
-        stringData: { 'bot-token': botToken },
-      },
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      { force: true },
-    ).catch(async () => {
-      await k8sApi.createNamespacedSecret(ns, {
-        metadata: { name: 'openclaw-telegram', namespace: ns },
-        stringData: { 'bot-token': botToken },
+    const tgSecret = {
+      metadata: { name: 'openclaw-telegram', namespace: ns },
+      stringData: { 'bot-token': botToken },
+    }
+    await k8sApi
+      .replaceNamespacedSecret({ name: 'openclaw-telegram', namespace: ns, body: tgSecret })
+      .catch(async () => {
+        await k8sApi.createNamespacedSecret({ namespace: ns, body: tgSecret })
       })
-    })
   } else {
-    await k8sApi.deleteNamespacedSecret('openclaw-telegram', ns).catch(() => undefined)
+    await k8sApi.deleteNamespacedSecret({ name: 'openclaw-telegram', namespace: ns }).catch(() => undefined)
   }
 
   const merged = mergeTelegramIntoOpenClaw(baseOpenClaw, { enabled })
   const agentsMd =
     (await k8sApi
-      .readNamespacedConfigMap('openclaw-config', ns)
-      .then((r) => r.body.data?.['AGENTS.md'])
+      .readNamespacedConfigMap({ name: 'openclaw-config', namespace: ns })
+      .then((cm) => cm.data?.['AGENTS.md'])
       .catch(() => null)) ?? `# JustUp tenant\n`
 
-  await k8sApi.replaceNamespacedConfigMap(
-    'openclaw-config',
-    ns,
-    {
+  await k8sApi.replaceNamespacedConfigMap({
+    name: 'openclaw-config',
+    namespace: ns,
+    body: {
       metadata: { name: 'openclaw-config', namespace: ns },
       data: {
         'openclaw.json': JSON.stringify(merged, null, 2),
         'AGENTS.md': agentsMd,
       },
     },
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { force: true },
-  )
+  })
 
-  const deployRes = await appsApi.readNamespacedDeployment('openclaw', ns)
-  const deploy = deployRes.body
+  const deploy = await appsApi.readNamespacedDeployment({ name: 'openclaw', namespace: ns })
   const container = deploy.spec?.template?.spec?.containers?.find((c) => c.name === 'gateway')
   if (!container) throw new Error('openclaw gateway container missing')
 
@@ -170,6 +153,6 @@ export async function syncTelegramChannel({ k8sApi, appsApi, ns, baseOpenClaw, b
 
   container.command = ['sh', '-c', startupCmd]
 
-  await appsApi.replaceNamespacedDeployment('openclaw', ns, deploy)
+  await appsApi.replaceNamespacedDeployment({ name: 'openclaw', namespace: ns, body: deploy })
   return { enabled, stamp }
 }
