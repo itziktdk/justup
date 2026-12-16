@@ -324,6 +324,23 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: OpenAI RBAC for API managed identity
         run: bash infra/scripts/assign-openai-rbac.sh api
+      - name: Wait for API container revision
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          IMAGE="${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${GITHUB_SHA}"
+          for i in $(seq 1 24); do
+            ACTIVE=$(az containerapp revision list -g "$AZURE_RG" -n ca-justup-api \
+              --query "[?properties.active].properties.template.containers[0].image | [0]" -o tsv)
+            echo "Active API image (attempt $i/24): $ACTIVE"
+            if [ "$ACTIVE" = "$IMAGE" ]; then
+              echo "API revision on expected image."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::API container not on $IMAGE after wait"
+          exit 1
 
   deploy-apim:
     needs: deploy-container
@@ -437,11 +454,19 @@ jobs:
             echo "::error::/api/v1/health missing dbConnected:true (Postgres TLS)"
             exit 1
           }
-          VERSION=$(curl "${CURL_OPTS[@]}" "${GATEWAY}/api/v1/version" -H "Ocp-Apim-Subscription-Key: $KEY")
-          echo "$VERSION"
           SHORT_SHA="${GITHUB_SHA:0:7}"
+          VERSION=""
+          for i in $(seq 1 18); do
+            VERSION=$(curl "${CURL_OPTS[@]}" "${GATEWAY}/api/v1/version" -H "Ocp-Apim-Subscription-Key: $KEY")
+            if echo "$VERSION" | grep -q "$SHORT_SHA"; then
+              echo "Version build OK after ${i} attempt(s): $VERSION"
+              break
+            fi
+            echo "API revision not on $SHORT_SHA yet (attempt $i/18): $VERSION"
+            sleep 20
+          done
           echo "$VERSION" | grep -q "$SHORT_SHA" || {
-            echo "::error::/api/v1/version missing build SHA $SHORT_SHA"
+            echo "::error::/api/v1/version missing build SHA $SHORT_SHA after rollout wait"
             exit 1
           }
           SWA_HOST=$(az staticwebapp show -n swa-justup-prod -g "$AZURE_RG" --query defaultHostname -o tsv)
