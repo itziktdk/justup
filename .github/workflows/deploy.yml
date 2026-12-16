@@ -617,7 +617,7 @@ jobs:
           bash infra/scripts/ci-verify-tenant-e2e.sh
 
   product-e2e:
-    needs: [smoke-web, deploy-web, tenant-verify-aks]
+    needs: [smoke-web, deploy-web]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production

@@ -14,8 +14,8 @@
 #   export AKS_RG=rg-justup-prod AKS_NAME=aks-justup-prod-we
 set -euo pipefail
 
-API_BASE_URL="${API_BASE_URL:?set internal API base URL (e.g. http://<cae-static-ip>/api)}"
-ACA_INGRESS_HOST="${ACA_INGRESS_HOST:-}"
+API_BASE_URL="${API_BASE_URL:?set internal API base URL (e.g. http://<ingress-fqdn>/api)}"
+ACA_CURL_RESOLVE="${ACA_CURL_RESOLVE:-}"
 TEST_EMAIL="${TEST_EMAIL:-e2e-$(date +%s)@justup.test}"
 TEST_PASSWORD="${TEST_PASSWORD:-E2e-Verify-$(openssl rand -hex 6)}"
 HEBREW_PROMPT="${HEBREW_PROMPT:-שלום! ענה במשפט אחד בעברית מה השם שלך כעוזר בינה מלאכותית.}"
@@ -23,6 +23,7 @@ AKS_RG="${AKS_RG:-rg-justup-prod}"
 AKS_NAME="${AKS_NAME:-aks-justup-prod-we}"
 
 COOKIE_JAR=$(mktemp)
+SESSION_TOKEN=""
 trap 'rm -f "$COOKIE_JAR"' EXIT
 
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
@@ -32,27 +33,56 @@ aks_invoke() {
   az aks command invoke -g "$AKS_RG" -n "$AKS_NAME" --command "$cmd" -o json | jq -r '.logs // empty'
 }
 
+curl_common_args() {
+  CURL_COMMON=(-sS --connect-timeout 30 --max-time 120)
+  if [ -n "$ACA_CURL_RESOLVE" ]; then
+    CURL_COMMON+=(--resolve "$ACA_CURL_RESOLVE")
+  fi
+}
+
 api() {
   local method=$1 path=$2
   shift 2
+  curl_common_args
   local headers=(-H 'Content-Type: application/json')
-  if [ -n "$ACA_INGRESS_HOST" ]; then
-    headers+=(-H "Host: $ACA_INGRESS_HOST")
+  # Production sets Secure session cookies; curl will not resend them on plain HTTP.
+  if [ -n "$SESSION_TOKEN" ]; then
+    headers+=(-H "Cookie: justup_session=$SESSION_TOKEN")
   fi
-  curl -sS --connect-timeout 30 --max-time 120 -X "$method" "${API_BASE_URL}${path}" \
+  curl "${CURL_COMMON[@]}" -X "$method" "${API_BASE_URL}${path}" \
     -b "$COOKIE_JAR" -c "$COOKIE_JAR" "${headers[@]}" "$@"
 }
 
 log "Signup $TEST_EMAIL"
-SIGNUP=$(api POST /v1/auth/signup -d "{\"email\":\"$TEST_EMAIL\",\"password\":\"$TEST_PASSWORD\",\"firstName\":\"E2E\"}") || true
+HDR=$(mktemp)
+BODY=$(mktemp)
+trap 'rm -f "$COOKIE_JAR" "$HDR" "$BODY"' EXIT
+curl_common_args
+SIGNUP_HTTP=$(curl "${CURL_COMMON[@]}" -D "$HDR" -o "$BODY" -w '%{http_code}' -X POST "${API_BASE_URL}/v1/auth/signup" \
+  -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$TEST_EMAIL\",\"password\":\"$TEST_PASSWORD\",\"firstName\":\"E2E\"}" \
+  -b "$COOKIE_JAR" -c "$COOKIE_JAR") || SIGNUP_HTTP="000"
+SIGNUP=$(cat "$BODY")
+SESSION_TOKEN=$(grep -i '^set-cookie:.*justup_session=' "$HDR" | head -1 | sed -E 's/.*[Jj]ustup_session=([^;]+).*/\1/')
+rm -f "$HDR" "$BODY"
+trap 'rm -f "$COOKIE_JAR"' EXIT
 if ! echo "$SIGNUP" | jq -e '.user.id' >/dev/null 2>&1; then
-  log "Signup failed; response body:"
+  log "Signup failed HTTP ${SIGNUP_HTTP}; response body:"
   echo "$SIGNUP" | head -c 2000
   exit 1
 fi
+if [ -z "$SESSION_TOKEN" ]; then
+  log "Signup ok but no justup_session Set-Cookie"
+  exit 1
+fi
 
-ASSISTANT_ID=$(api GET /v1/assistants | jq -r '.assistants[0].id')
-[ -n "$ASSISTANT_ID" ] && [ "$ASSISTANT_ID" != null ]
+ASSISTANTS=$(api GET /v1/assistants)
+ASSISTANT_ID=$(echo "$ASSISTANTS" | jq -r '.assistants[0].id')
+if [ -z "$ASSISTANT_ID" ] || [ "$ASSISTANT_ID" = null ]; then
+  log "No assistant after signup; GET /v1/assistants:"
+  echo "$ASSISTANTS" | head -c 2000
+  exit 1
+fi
 log "Assistant $ASSISTANT_ID — waiting for tenant ready"
 
 T0=$(date +%s)
@@ -108,7 +138,9 @@ fi
 log "Deprovision (DELETE assistant)"
 api DELETE "/v1/assistants/${ASSISTANT_ID}" >/dev/null
 for i in $(seq 1 30); do
-  CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$COOKIE_JAR" "${API_BASE_URL}/v1/assistants/${ASSISTANT_ID}/tenant" || true)
+  curl_common_args
+  CODE=$(curl "${CURL_COMMON[@]}" -s -o /dev/null -w '%{http_code}' \
+    -H "Cookie: justup_session=$SESSION_TOKEN" "${API_BASE_URL}/v1/assistants/${ASSISTANT_ID}/tenant" || true)
   if [ "$CODE" = 404 ] || [ "$CODE" = 401 ]; then
   log "Assistant gone (HTTP $CODE)"
     break

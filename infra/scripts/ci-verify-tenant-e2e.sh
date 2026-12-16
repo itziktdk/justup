@@ -24,10 +24,10 @@ if [ -z "$STATIC_IP" ]; then
   echo "::error::CAE $CAE_NAME staticIp not found"
   exit 1
 fi
-# AKS command-invoke pods resolve the CAE env via private DNS; routing still needs Host like APIM.
-API_BASE_URL="http://${STATIC_IP}/api"
-ACA_INGRESS_HOST="$FQDN"
-echo "Internal API base: $API_BASE_URL (Host: $ACA_INGRESS_HOST)"
+# Command-invoke pods may not resolve the CAE wildcard; pin FQDN → static IP like APIM backend.
+API_BASE_URL="http://${FQDN}/api"
+ACA_CURL_RESOLVE="${FQDN}:80:${STATIC_IP}"
+echo "Internal API base: $API_BASE_URL (resolve $ACA_CURL_RESOLVE)"
 
 TEST_EMAIL="ci-tenant-$(date +%s)@justup.test"
 TEST_PASSWORD="${TEST_PASSWORD:-Ci-Tenant-$(openssl rand -hex 8)}"
@@ -40,7 +40,7 @@ if ! command -v jq >/dev/null 2>&1; then
   chmod +x /usr/local/bin/jq
 fi
 export API_BASE_URL='$API_BASE_URL'
-export ACA_INGRESS_HOST='$ACA_INGRESS_HOST'
+export ACA_CURL_RESOLVE='$ACA_CURL_RESOLVE'
 export TEST_EMAIL='$TEST_EMAIL'
 export TEST_PASSWORD='$TEST_PASSWORD'
 export AKS_RG='$RG'
@@ -60,6 +60,7 @@ exit_code=$(echo "$result" | jq -r '.exitCode // 1')
 printf '%s\n' "$logs"
 if [ "$exit_code" != "0" ] && [ "$exit_code" != "null" ]; then
   echo "::error::verify-tenant-e2e failed (exit $exit_code)"
+  echo "$result" | jq -r '.stderr // empty' | head -c 4000
   exit "${exit_code:-1}"
 fi
 echo "verify-tenant-e2e passed."

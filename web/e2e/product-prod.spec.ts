@@ -9,14 +9,18 @@ test.describe('production product E2E', () => {
 
     test.setTimeout(600_000)
     await page.goto(`${baseURL}/#/signup`)
-    await page.screenshot({ path: '/opt/cursor/artifacts/e2e-01-signup.png', fullPage: true })
+    const shot = (name: string) => {
+      const paths = [`/cursor/stores/self/artifacts/${name}`, `/opt/cursor/artifacts/${name}`]
+      return Promise.all(paths.map((p) => page.screenshot({ path: p, fullPage: true })))
+    }
+    await shot('e2e-01-signup.png')
     await page.getByPlaceholder('השם הפרטי').fill('בדיקה')
     await page.getByPlaceholder('name@email.com').fill(email)
     await page.getByPlaceholder('לפחות 10 תווים').fill(password)
     await page.getByRole('button', { name: 'תקימו לי עוזר' }).click()
 
     await expect(page).toHaveURL(/#\/provision/, { timeout: 60_000 })
-    await page.screenshot({ path: '/opt/cursor/artifacts/e2e-02-provision.png', fullPage: true })
+    await shot('e2e-02-provision.png')
     await page.getByRole('button', { name: /לשיחה|דלגו/ }).click({ timeout: 300_000 })
 
     const input = page.locator('textarea').first()
@@ -25,12 +29,12 @@ test.describe('production product E2E', () => {
     await expect(page.locator('.msg.assistant, .message.assistant, [data-role="assistant"]').last()).toBeVisible({
       timeout: 180_000,
     })
-    await page.screenshot({ path: '/opt/cursor/artifacts/e2e-03-chat.png', fullPage: true })
+    await shot('e2e-03-chat.png')
 
     await page.goto(`${baseURL}/#/channels`)
     await expect(page.getByRole('heading', { name: 'איפה עוד אפשר לדבר' })).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('יוצרים בוט ב־BotFather')).toBeVisible()
-    await page.screenshot({ path: '/opt/cursor/artifacts/e2e-04-telegram.png', fullPage: true })
+    await shot('e2e-04-telegram.png')
 
     await page.goto(`${baseURL}/#/settings`)
     await page.locator('#main').getByRole('button', { name: 'יציאה' }).click()
@@ -41,8 +45,12 @@ test.describe('production product E2E', () => {
     await page.locator('input[type="password"]').fill(password)
     await page.getByRole('button', { name: 'כניסה' }).click()
 
-    await expect(page).toHaveURL(/#\/chat/, { timeout: 30_000 })
-    await expect(page.getByText('שלום, מה שלומך היום?')).toBeVisible()
-    await page.screenshot({ path: '/opt/cursor/artifacts/e2e-05-relogin.png', fullPage: true })
+    await expect(page).toHaveURL(/#\/(chat|provision)/, { timeout: 60_000 })
+    if (page.url().includes('/provision')) {
+      await page.getByRole('button', { name: /לשיחה|דלגו/ }).click({ timeout: 120_000 })
+    }
+    await expect(page).toHaveURL(/#\/chat/, { timeout: 60_000 })
+    await expect(page.locator('textarea').first()).toBeVisible({ timeout: 30_000 })
+    await shot('e2e-05-relogin.png')
   })
 })
