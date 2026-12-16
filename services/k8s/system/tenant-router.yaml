@@ -16,6 +16,14 @@ spec:
       containers:
         - name: router
           image: __ACR__/justup-tenant-router:latest
+          env:
+            - name: INTERNAL_API_URL
+              value: __INTERNAL_API_URL__
+            - name: PLUGIN_BROKER_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: justup-api-secrets
+                  key: plugin-broker-internal-secret
           ports:
             - containerPort: 8080
           resources:

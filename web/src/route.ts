@@ -17,6 +17,7 @@ export type RouteName =
   | 'settings'
   | 'more'
   | 'gateway'
+  | 'plugins'
 
 export type Route = {
   name: RouteName
@@ -38,6 +39,7 @@ const NAMES = new Set<RouteName>([
   'settings',
   'more',
   'gateway',
+  'plugins',
 ])
 
 const SECTIONS = new Set<BusinessSection>(['inbox', 'leads', 'analytics', 'knowledge', 'guardrails'])

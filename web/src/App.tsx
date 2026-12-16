@@ -20,6 +20,7 @@ const TITLES: Record<string, string> = {
   settings: 'הגדרות',
   more: 'עוד',
   gateway: 'AI Gateway',
+  plugins: 'תוספים',
 }
 
 export function App() {

@@ -126,6 +126,58 @@ test.describe('production product E2E', () => {
     await expect(page.getByText('יוצרים בוט ב־BotFather')).toBeVisible()
     await shot('e2e-04-telegram.png')
 
+    await page.goto(`${baseURL}/#/plugins`)
+    await expect(page.getByRole('heading', { name: 'יכולות לעוזר' })).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'הפעלה' }).click()
+    await shot('e2e-04b-plugins.png')
+
+    const oauthShape = await page.evaluate(async () => {
+      const assistants = (await fetch('/api/v1/assistants', { credentials: 'include' }).then((r) => r.json())) as {
+        assistants?: { id: string }[]
+      }
+      const assistantId = assistants.assistants?.[0]?.id
+      const webRes = await fetch(`/api/v1/plugins/assistants/${assistantId}/web-browsing`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: true }),
+      })
+      const connect = await fetch('/api/v1/plugins/google/connect', {
+        method: 'POST',
+        credentials: 'include',
+        body: '{}',
+      }).then((r) => r.json())
+      return { webOk: webRes.ok, connect: connect as { authUrl?: string; availability?: string } }
+    })
+    expect(oauthShape.webOk).toBe(true)
+    if (oauthShape.connect.authUrl) {
+      const auth = new URL(oauthShape.connect.authUrl)
+      expect(auth.protocol).toBe('https:')
+      expect(auth.searchParams.get('code_challenge')).toBeTruthy()
+      expect(auth.searchParams.get('code_challenge_method')).toBe('S256')
+    } else {
+      expect(oauthShape.connect.availability).toBe('coming_soon')
+    }
+
+    await page.goto(`${baseURL}/#/chat`)
+    await expect(page.locator('textarea').first()).toBeVisible({ timeout: 30_000 })
+    const webMsg =
+      'השתמש בכלי גלישה ברשת (web_fetch) ומשוך כותרת אחת מעמוד הבית של ynet.co.il. ענה בעברית ובמשפט אחד.'
+    const webChatWait = page.waitForResponse(
+      (res) =>
+        res.request().method() === 'POST' &&
+        /\/api\/v1\/assistants\/[^/]+\/chat/.test(res.url()) &&
+        res.status() === 200,
+      { timeout: 420_000 },
+    )
+    await page.locator('textarea').first().fill(webMsg)
+    await page.getByRole('button', { name: 'שליחה' }).click()
+    const webChatRes = await webChatWait
+    const webChatBody = (await webChatRes.json()) as { reply?: string; source?: string }
+    expect(webChatBody.source).toBe('tenant')
+    expect(webChatBody.reply).toMatch(/[א-ת]/)
+    await shot('e2e-04c-web-chat.png')
+
     await page.goto(`${baseURL}/#/settings`)
     await page.locator('#main').getByRole('button', { name: 'יציאה' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'יציאה' }).click()

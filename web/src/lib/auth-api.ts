@@ -125,3 +125,43 @@ export async function unlinkTelegram(assistantId: string) {
   if (!res.ok) throw new Error(`telegram delete ${res.status}`)
   return res.json()
 }
+
+export type PluginCard = {
+  id: 'web_browsing' | 'google' | 'microsoft'
+  titleHe: string
+  descriptionHe: string
+  perAssistant: boolean
+  availability: 'ready' | 'coming_soon'
+  connected: boolean
+  statusHe: string
+  accountHint?: string | null
+  scopesHe?: { scope: string; labelHe: string }[]
+}
+
+export async function fetchPlugins(assistantId: string) {
+  const res = await apiFetch(`/api/v1/plugins?assistantId=${encodeURIComponent(assistantId)}`)
+  if (!res.ok) throw new Error(`plugins ${res.status}`)
+  return res.json() as Promise<{ plugins: PluginCard[] }>
+}
+
+export async function connectPlugin(provider: 'google' | 'microsoft') {
+  const res = await apiFetch(`/api/v1/plugins/${provider}/connect`, { method: 'POST', body: '{}' })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error((data as { error?: string }).error ?? `connect ${res.status}`)
+  return data as { authUrl?: string; availability?: string }
+}
+
+export async function disconnectPlugin(provider: 'google' | 'microsoft') {
+  const res = await apiFetch(`/api/v1/plugins/${provider}/disconnect`, { method: 'POST', body: '{}' })
+  if (!res.ok) throw new Error(`disconnect ${res.status}`)
+  return res.json()
+}
+
+export async function setWebBrowsing(assistantId: string, enabled: boolean) {
+  const res = await apiFetch(`/api/v1/plugins/assistants/${assistantId}/web-browsing`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  })
+  if (!res.ok) throw new Error(`web-browsing ${res.status}`)
+  return res.json()
+}
