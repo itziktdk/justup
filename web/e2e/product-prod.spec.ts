@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 
 const baseURL = process.env.SWA_URL ?? 'https://gray-sky-0a12e4203.4.azurestaticapps.net'
 const ARTIFACT_DIR = '/cursor/stores/self/artifacts'
+mkdirSync(ARTIFACT_DIR, { recursive: true })
 
 async function tenantFromPage(page: import('@playwright/test').Page) {
   return page.evaluate(async () => {

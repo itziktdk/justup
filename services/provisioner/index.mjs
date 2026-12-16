@@ -33,11 +33,15 @@ const k8sApi = kc.makeApiClient(k8s.CoreV1Api)
 const appsApi = kc.makeApiClient(k8s.AppsV1Api)
 const netApi = kc.makeApiClient(k8s.NetworkingV1Api)
 
-async function replaceOrCreate(kind, fn, createFn) {
+function apiStatusCode(e) {
+  return e?.statusCode ?? e?.code ?? e?.response?.statusCode ?? e?.response?.status
+}
+
+async function replaceOrCreate(_kind, fn, createFn) {
   try {
     await fn()
   } catch (e) {
-    if (e.statusCode === 404) await createFn()
+    if (apiStatusCode(e) === 404) await createFn()
     else throw e
   }
 }
@@ -48,8 +52,8 @@ async function applyNetworkPolicies(ns) {
     const body = { ...policy, metadata: { ...policy.metadata, namespace: ns } }
     await replaceOrCreate(
       'netpol',
-      () => netApi.replaceNamespacedNetworkPolicy(name, ns, body),
-      () => netApi.createNamespacedNetworkPolicy(ns, body),
+      () => netApi.replaceNamespacedNetworkPolicy({ name, namespace: ns, body }),
+      () => netApi.createNamespacedNetworkPolicy({ namespace: ns, body }),
     )
   }
 }
@@ -60,9 +64,11 @@ async function applyTenant(assistantId, tenantKey) {
   const cfg = openclawConfig(tenantKey, MODEL_PROXY_URL)
   const agentsMd = `# JustUp tenant ${tenantKey}\nAnswer in the user's language. Be concise.\n`
 
-  await k8sApi.createNamespace({ metadata: { name: ns, labels: { 'justup/tenant': tenantKey } } }).catch((e) => {
-    if (e.statusCode !== 409) throw e
-  })
+  await k8sApi
+    .createNamespace({ body: { metadata: { name: ns, labels: { 'justup/tenant': tenantKey } } } })
+    .catch((e) => {
+      if (apiStatusCode(e) !== 409) throw e
+    })
 
   const secretBody = {
     metadata: { name: 'openclaw-secrets', namespace: ns },
@@ -70,8 +76,8 @@ async function applyTenant(assistantId, tenantKey) {
   }
   await replaceOrCreate(
     'secret',
-    () => k8sApi.replaceNamespacedSecret('openclaw-secrets', ns, secretBody, undefined, undefined, undefined, undefined, undefined, { force: true }),
-    () => k8sApi.createNamespacedSecret(ns, secretBody),
+    () => k8sApi.replaceNamespacedSecret({ name: 'openclaw-secrets', namespace: ns, body: secretBody }),
+    () => k8sApi.createNamespacedSecret({ namespace: ns, body: secretBody }),
   )
 
   const cmBody = {
@@ -83,15 +89,15 @@ async function applyTenant(assistantId, tenantKey) {
   }
   await replaceOrCreate(
     'configmap',
-    () => k8sApi.replaceNamespacedConfigMap('openclaw-config', ns, cmBody, undefined, undefined, undefined, undefined, undefined, { force: true }),
-    () => k8sApi.createNamespacedConfigMap(ns, cmBody),
+    () => k8sApi.replaceNamespacedConfigMap({ name: 'openclaw-config', namespace: ns, body: cmBody }),
+    () => k8sApi.createNamespacedConfigMap({ namespace: ns, body: cmBody }),
   )
 
   const deploy = buildOpenClawDeployment({ ns, tenantKey, openclawImage: OPENCLAW_IMAGE })
   await replaceOrCreate(
     'deployment',
-    () => appsApi.replaceNamespacedDeployment('openclaw', ns, deploy, undefined, undefined, undefined, undefined, undefined, { force: true }),
-    () => appsApi.createNamespacedDeployment(ns, deploy),
+    () => appsApi.replaceNamespacedDeployment({ name: 'openclaw', namespace: ns, body: deploy }),
+    () => appsApi.createNamespacedDeployment({ namespace: ns, body: deploy }),
   )
 
   const svc = {
@@ -100,8 +106,8 @@ async function applyTenant(assistantId, tenantKey) {
   }
   await replaceOrCreate(
     'service',
-    () => k8sApi.replaceNamespacedService('openclaw', ns, svc, undefined, undefined, undefined, undefined, undefined, { force: true }),
-    () => k8sApi.createNamespacedService(ns, svc),
+    () => k8sApi.replaceNamespacedService({ name: 'openclaw', namespace: ns, body: svc }),
+    () => k8sApi.createNamespacedService({ namespace: ns, body: svc }),
   )
 
   await applyNetworkPolicies(ns)
@@ -136,9 +142,9 @@ async function deleteTenantNamespace(ns) {
     throw new Error(`refusing to delete invalid namespace ${ns}`)
   }
   try {
-    await k8sApi.deleteNamespace(ns)
+    await k8sApi.deleteNamespace({ name: ns })
   } catch (e) {
-    if (e.statusCode !== 404) throw e
+    if (apiStatusCode(e) !== 404) throw e
   }
 }
 
@@ -146,9 +152,9 @@ async function namespaceGone(ns, timeoutMs = 180_000) {
   const start = Date.now()
   while (Date.now() - start < timeoutMs) {
     try {
-      await k8sApi.readNamespace(ns)
+      await k8sApi.readNamespace({ name: ns })
     } catch (e) {
-      if (e.statusCode === 404) return true
+      if (apiStatusCode(e) === 404) return true
       throw e
     }
     await new Promise((r) => setTimeout(r, 5000))
