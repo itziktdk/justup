@@ -43,8 +43,21 @@ resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   }
 }
 
+// 001_init.sql uses CREATE EXTENSION pgcrypto; Azure PG requires allow-list via azure.extensions.
+resource pgExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2024-08-01' = {
+  parent: postgres
+  name: 'azure.extensions'
+  properties: {
+    value: 'PGCRYPTO,UUID-OSSP,CITEXT'
+    source: 'user-override'
+  }
+}
+
 resource db 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
   parent: postgres
+  dependsOn: [
+    pgExtensions
+  ]
   name: 'justup'
   properties: {
     charset: 'UTF8'
