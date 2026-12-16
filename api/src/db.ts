@@ -7,6 +7,11 @@ const { Pool } = pg
 
 export const dbEnabled = process.env.DATABASE_ENABLED === 'true'
 
+/** Azure Database for PostgreSQL Flexible Server requires TLS from all clients. */
+export function postgresSsl(): pg.ConnectionConfig['ssl'] {
+  return { rejectUnauthorized: true }
+}
+
 let pool: pg.Pool | null = null
 
 export function getPool(): pg.Pool {
@@ -27,11 +32,17 @@ export function getPool(): pg.Pool {
       password,
       database,
       port: Number(process.env.POSTGRES_PORT ?? 5432),
-      ssl: process.env.POSTGRES_SSL === 'true' ? { rejectUnauthorized: true } : false,
+      ssl: postgresSsl(),
       max: 10,
     })
   }
   return pool
+}
+
+export async function pingDatabase(): Promise<boolean> {
+  if (!dbEnabled) return false
+  await getPool().query('SELECT 1')
+  return true
 }
 
 export async function migrate(): Promise<void> {

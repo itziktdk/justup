@@ -5,7 +5,7 @@ import { DefaultAzureCredential } from '@azure/identity'
 import appInsights from 'applicationinsights'
 import { registerAuthRoutes } from './auth.js'
 import { registerAssistantRoutes } from './assistants.js'
-import { dbEnabled, migrate } from './db.js'
+import { dbEnabled, migrate, pingDatabase } from './db.js'
 import { registerMessageRoutes } from './messages.js'
 import { registerTenantChatRoutes } from './tenant-chat.js'
 import { registerChannelRoutes } from './channels.js'
@@ -37,16 +37,31 @@ api.use(
   }),
 )
 
-const healthPayload = () => ({
-  status: 'ok',
-  service: 'justup-api',
-  time: new Date().toISOString(),
-  database: dbEnabled,
-})
+async function healthPayload() {
+  const time = new Date().toISOString()
+  if (!dbEnabled) {
+    return { status: 'ok', service: 'justup-api', time, database: false, dbConnected: false }
+  }
+  try {
+    await pingDatabase()
+    return { status: 'ok', service: 'justup-api', time, database: true, dbConnected: true }
+  } catch (error) {
+    console.error('health db ping failed', error)
+    return { status: 'degraded', service: 'justup-api', time, database: true, dbConnected: false }
+  }
+}
 
-root.get('/health', (c) => c.json(healthPayload()))
-root.get('/healthz', (c) => c.json(healthPayload()))
-api.get('/v1/health', (c) => c.json(healthPayload()))
+async function healthJson(c: { json: (body: unknown, status?: number) => Response }) {
+  const payload = await healthPayload()
+  if (dbEnabled && payload.dbConnected === false) {
+    return c.json(payload, 503)
+  }
+  return c.json(payload)
+}
+
+root.get('/health', (c) => healthJson(c))
+root.get('/healthz', (c) => healthJson(c))
+api.get('/v1/health', (c) => healthJson(c))
 
 api.get('/v1/version', (c) =>
   c.json({

@@ -162,6 +162,10 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
                     value: postgresDatabase
                   }
                   {
+                    name: 'POSTGRES_SSL'
+                    value: 'true'
+                  }
+                  {
                     name: 'POSTGRES_PASSWORD'
                     secretRef: 'postgres-password'
                   }

@@ -63,9 +63,14 @@ while IFS= read -r asset; do
   esac
 done < <(echo "$INDEX" | grep -oE '(src|href)="(/assets/[^"]+)"' | sed -E 's/.*="(\/[^"]+)"/\1/' | sort -u)
 
-echo "SWA /api proxy health (JSON)"
-curl -fsS --connect-timeout 15 --max-time 30 "${SWA_URL}/api/v1/health" -H "Accept: application/json" | head -c 400
+echo "SWA /api proxy health (JSON + dbConnected)"
+HEALTH=$(curl -fsS --connect-timeout 15 --max-time 30 "${SWA_URL}/api/v1/health" -H "Accept: application/json")
+echo "$HEALTH" | head -c 400
 echo ""
+if ! echo "$HEALTH" | grep -q '"dbConnected"[[:space:]]*:[[:space:]]*true'; then
+  echo "::error::SWA /api/v1/health missing dbConnected:true"
+  exit 1
+fi
 
 echo "SWA /api signup probe (JSON, expect 4xx not HTML/405)"
 CODE=$(curl -sS -o /tmp/swa-signup.json -w "%{http_code}" --connect-timeout 15 --max-time 30 \

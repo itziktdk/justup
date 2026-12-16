@@ -15,6 +15,21 @@ if [ -n "$KEY" ]; then
   CURL+=(-H "Ocp-Apim-Subscription-Key: $KEY")
 fi
 
+echo "APIM health smoke (expect dbConnected true)"
+HEALTH=$(curl "${CURL[@]}" "${GATEWAY}/api/v1/health" -o /tmp/smoke-health.json)
+HCODE=$(echo "$HEALTH" | sed -n 's/^HTTP://p')
+if [ "$HCODE" != "200" ]; then
+  echo "::error::health HTTP $HCODE"
+  cat /tmp/smoke-health.json
+  exit 1
+fi
+if ! grep -q '"dbConnected"[[:space:]]*:[[:space:]]*true' /tmp/smoke-health.json; then
+  echo "::error::/v1/health missing dbConnected:true (Postgres TLS ping)"
+  cat /tmp/smoke-health.json
+  exit 1
+fi
+echo "Health dbConnected OK"
+
 EMAIL="smoke-signup+$(date +%s)@justup.ai.test"
 BODY=$(printf '{"email":"%s","password":"TestPassw0rd!smoke","firstName":"Smoke"}' "$EMAIL")
 
