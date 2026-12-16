@@ -148,8 +148,8 @@ export async function syncTelegramChannel({ k8sApi, appsApi, ns, baseOpenClaw, b
   }
 
   const startupCmd = enabled
-    ? 'mkdir -p /home/node/.openclaw/workspace && chmod 700 /home/node /home/node/.openclaw && cp /config/openclaw.json /home/node/.openclaw/ && cp /config/AGENTS.md /home/node/.openclaw/workspace/ && exec node /app/dist/index.js gateway run'
-    : 'mkdir -p /home/node/.openclaw/workspace && chmod 700 /home/node /home/node/.openclaw && cp /config/openclaw.json /home/node/.openclaw/ && cp /config/AGENTS.md /home/node/.openclaw/workspace/ && exec node /app/dist/index.js gateway run'
+    ? 'mkdir -p /home/node/.openclaw/workspace && chmod 700 /home/node/.openclaw && cp /config/openclaw.json /home/node/.openclaw/ && cp /config/AGENTS.md /home/node/.openclaw/workspace/ && exec node /app/dist/index.js gateway run'
+    : 'mkdir -p /home/node/.openclaw/workspace && chmod 700 /home/node/.openclaw && cp /config/openclaw.json /home/node/.openclaw/ && cp /config/AGENTS.md /home/node/.openclaw/workspace/ && exec node /app/dist/index.js gateway run'
 
   container.command = ['sh', '-c', startupCmd]
 

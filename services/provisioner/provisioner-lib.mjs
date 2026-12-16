@@ -28,20 +28,22 @@ export function openclawConfig(tenantKey, modelProxyUrl) {
   return {
     gateway: { mode: 'local', bind: 'lan', port: 18789, auth: { mode: 'token' }, controlUi: { enabled: false } },
     agents: {
-      defaults: { workspace: '~/.openclaw/workspace' },
-      entries: { default: { name: `JustUp ${tenantKey}`, workspace: '~/.openclaw/workspace' } },
+      defaults: { workspace: '~/.openclaw/workspace', model: { primary: 'justup/gpt-4.1-mini' } },
     },
     models: {
       providers: {
         justup: {
           baseUrl: modelProxyUrl,
           api: 'openai-completions',
+          // The model proxy authenticates tenants by the X-JustUp-Tenant header and network policy;
+          // OpenClaw requires a non-empty apiKey for custom providers.
+          apiKey: 'justup-tenant',
           headers: { 'X-JustUp-Tenant': tenantKey },
+          models: [{ id: 'gpt-4.1-mini', name: 'gpt-4.1-mini' }],
         },
       },
-      default: 'justup/gpt-4.1-mini',
     },
-    plugins: { allow: ['memory-core', 'openai'] },
+    plugins: { allow: ['memory-core', 'openai', 'skill-workshop'] },
     cron: { enabled: false },
   }
 }
@@ -146,7 +148,7 @@ export function buildOpenClawDeployment({ ns, tenantKey, openclawImage }) {
               command: [
                 'sh',
                 '-c',
-                'mkdir -p /home/node/.openclaw/workspace && chmod 700 /home/node /home/node/.openclaw && cp /config/openclaw.json /home/node/.openclaw/ && cp /config/AGENTS.md /home/node/.openclaw/workspace/ && exec node /app/dist/index.js gateway run',
+                'mkdir -p /home/node/.openclaw/workspace && chmod 700 /home/node/.openclaw && cp /config/openclaw.json /home/node/.openclaw/ && cp /config/AGENTS.md /home/node/.openclaw/workspace/ && exec node /app/dist/index.js gateway run',
               ],
               ports: [{ name: 'gateway', containerPort: 18789 }],
               env: [
