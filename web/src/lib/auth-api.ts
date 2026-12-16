@@ -80,11 +80,48 @@ export async function sendTenantChat(assistantId: string, messages: { role: stri
   return res.json() as Promise<{ reply: string; source?: string }>
 }
 
-export async function linkTelegram(assistantId: string, botToken: string, botUsername?: string) {
+export type TelegramValidateResult = {
+  ok: boolean
+  demo?: boolean
+  bot: { username: string; id: number; displayName?: string }
+}
+
+export async function validateTelegramToken(assistantId: string, botToken: string) {
+  const res = await apiFetch(`/api/v1/assistants/${assistantId}/channels/telegram/validate`, {
+    method: 'POST',
+    body: JSON.stringify({ botToken }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error((data as { error?: string }).error ?? `telegram validate ${res.status}`)
+  }
+  return data as TelegramValidateResult
+}
+
+export async function fetchTelegramChannel(assistantId: string) {
+  const res = await apiFetch(`/api/v1/assistants/${assistantId}/channels/telegram`)
+  if (!res.ok) return { linked: false as const }
+  return res.json() as Promise<{
+    linked: boolean
+    bot?: string
+    syncState?: string
+    lastMessageAt?: string | null
+    syncError?: string
+  }>
+}
+
+export async function linkTelegram(assistantId: string, botToken: string) {
   const res = await apiFetch(`/api/v1/assistants/${assistantId}/channels/telegram`, {
     method: 'PUT',
-    body: JSON.stringify({ botToken, botUsername }),
+    body: JSON.stringify({ botToken }),
   })
-  if (!res.ok) throw new Error(`telegram ${res.status}`)
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error((data as { error?: string }).error ?? `telegram ${res.status}`)
+  return data as { ok: boolean; bot?: string; masked?: string; syncState?: string }
+}
+
+export async function unlinkTelegram(assistantId: string) {
+  const res = await apiFetch(`/api/v1/assistants/${assistantId}/channels/telegram`, { method: 'DELETE' })
+  if (!res.ok) throw new Error(`telegram delete ${res.status}`)
   return res.json()
 }

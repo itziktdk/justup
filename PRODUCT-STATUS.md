@@ -35,7 +35,8 @@ Last updated: 2025-12-15 (unblocking deploy concurrency)
 | --- | --- |
 | `PUT /v1/assistants/:id/channels/telegram` (encrypted token) | Shipped |
 | Web channels UI saves real tokens | Shipped |
-| Live BotFather round-trip in CI | Mock/demo token path; owner tests real bot (see `docs/TELEGRAM-OWNER-TEST.md`) |
+| Provisioner sync → OpenClaw `channels.telegram` + egress 443 | PR `cursor/s4-telegram-e2e-82d0` |
+| Live BotFather round-trip in CI | Mock/demo token; owner: `scripts/telegram-roundtrip.sh` + `docs/TELEGRAM-OWNER-TEST.md` |
 
 ## S5 — Production E2E
 

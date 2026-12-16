@@ -40,6 +40,17 @@ resource kvSecretsUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = if
   }
 }
 
+// Telegram bot tokens: API writes Key Vault secrets (setSecret).
+resource kvSecretsOfficer 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableDatabase && !empty(keyVaultName)) {
+  name: guid(subscription().id, resourceGroup().name, keyVaultName, apiIdentityName, 'kv-secrets-officer')
+  scope: kv!
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b86a8fe4-44cc-494f-98a9-896acbdae46')
+    principalId: apiIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
 resource cae 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: caeName
   location: location
@@ -74,6 +85,7 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
     acrPull
     ...(enableDatabase && !empty(keyVaultName) ? [
       kvSecretsUser
+      kvSecretsOfficer
     ] : [])
   ]
   properties: {
@@ -143,6 +155,14 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
                 value: 'production'
               }
             ],
+            !empty(keyVaultName)
+              ? [
+                  {
+                    name: 'KEY_VAULT_NAME'
+                    value: keyVaultName
+                  }
+                ]
+              : [],
             enableDatabase
               ? [
                   {

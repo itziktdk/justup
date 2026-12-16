@@ -143,8 +143,9 @@ const emptyTelegram = (): Telegram => ({
   status: 'idle',
   masked: '',
   bot: '',
-  code: '',
-  expiresAt: 0,
+  syncState: '',
+  lastMessageAt: '',
+  syncError: '',
 })
 
 export const GUARDRAILS: Guardrail[] = [
@@ -414,11 +415,12 @@ export function demoState(): State {
     },
     greeted: { noam: true, maya: true, or: true },
     telegram: {
-      status: 'code',
-      masked: '•••• 4F2A',
+      status: 'idle',
+      masked: '',
       bot: '',
-      code: 'K7-MQ-2R',
-      expiresAt: Date.now() + 90_000,
+      syncState: '',
+      lastMessageAt: '',
+      syncError: '',
     },
     threads: threads(),
     leads: leads(),

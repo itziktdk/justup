@@ -7,7 +7,8 @@ export type Theme = 'light' | 'dark' | 'system'
 export type Motion = 'system' | 'reduce'
 export type Plan = 'personal' | 'business'
 export type LeadStatus = 'new' | 'talk' | 'offer' | 'won'
-export type TelegramStatus = 'idle' | 'code' | 'connected'
+export type TelegramStatus = 'idle' | 'validating' | 'connected'
+export type TelegramSyncState = 'pending' | 'synced' | 'error' | ''
 
 export type Assistant = {
   id: string
@@ -39,8 +40,9 @@ export type Telegram = {
   status: TelegramStatus
   masked: string
   bot: string
-  code: string
-  expiresAt: number
+  syncState: TelegramSyncState
+  lastMessageAt: string
+  syncError: string
 }
 
 export type Lead = {
