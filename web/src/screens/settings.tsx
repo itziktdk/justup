@@ -144,6 +144,10 @@ export function More() {
         <h1>עוד</h1>
       </header>
       <div className="more-list">
+        <button type="button" onClick={() => go('/plugins')}>
+          <strong>תוספים</strong>
+          <span>גלישה, Google ו־Microsoft 365</span>
+        </button>
         <button type="button" onClick={() => go('/billing')}>
           <strong>שימוש וחיוב</strong>
           <span>מסלול, צריכה ותקרה</span>

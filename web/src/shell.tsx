@@ -4,6 +4,7 @@ import { Channels } from './screens/channels'
 import { Chat } from './screens/chat'
 import { CreateAssistant } from './screens/create'
 import { Gateway } from './screens/gateway'
+import { Plugins } from './screens/plugins'
 import { More, Settings } from './screens/settings'
 import { Wordmark } from './brand'
 import { Icon, type IconName } from './icons'
@@ -85,6 +86,7 @@ export function Shell({ route }: { route: Route }) {
         </div>
         <nav className="side-links" aria-label="ניהול">
           <SideLink href="/channels" icon="link" label="ערוצים" current={route.name === 'channels'} />
+          <SideLink href="/plugins" icon="globe" label="תוספים" current={route.name === 'plugins'} />
           <SideLink href="/gateway" icon="widget" label="AI Gateway" current={route.name === 'gateway'} />
           <SideLink href="/billing" icon="chart" label="שימוש וחיוב" current={route.name === 'billing'} />
           <SideLink href="/settings" icon="sliders" label="הגדרות" current={route.name === 'settings'} />
@@ -110,6 +112,7 @@ export function Shell({ route }: { route: Route }) {
       <div className="main view-in" key={`${route.name}-${route.section}`}>
         {route.name === 'new' ? <CreateAssistant route={route} /> : null}
         {route.name === 'channels' ? <Channels /> : null}
+        {route.name === 'plugins' ? <Plugins /> : null}
         {route.name === 'business' ? <Business section={route.section} /> : null}
         {route.name === 'gateway' ? <Gateway /> : null}
         {route.name === 'billing' ? <Billing /> : null}

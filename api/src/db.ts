@@ -70,8 +70,15 @@ export async function migrate(): Promise<void> {
       '002_tenant_meta': '002_tenant_meta.sql',
       '003_tenant_deleting': '003_tenant_deleting.sql',
       '004_telegram_sync': '004_telegram_sync.sql',
+      '005_plugins': '005_plugins.sql',
     }
-    for (const mig of ['001_init', '002_tenant_meta', '003_tenant_deleting', '004_telegram_sync'] as const) {
+    for (const mig of [
+      '001_init',
+      '002_tenant_meta',
+      '003_tenant_deleting',
+      '004_telegram_sync',
+      '005_plugins',
+    ] as const) {
       if (mig === '001_init' && (await coreSchemaReady(client))) {
         const existing = await client.query<{ id: string }>(
           'SELECT id FROM schema_migrations WHERE id = $1',
@@ -100,6 +107,21 @@ export async function migrate(): Promise<void> {
       if (mig === '004_telegram_sync') {
         const col = await client.query(
           `SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'channels' AND column_name = 'updated_at'`,
+        )
+        if (col.rowCount) {
+          const existing = await client.query<{ id: string }>(
+            'SELECT id FROM schema_migrations WHERE id = $1',
+            [mig],
+          )
+          if (!existing.rowCount) {
+            await client.query('INSERT INTO schema_migrations (id) VALUES ($1)', [mig])
+          }
+          continue
+        }
+      }
+      if (mig === '005_plugins') {
+        const col = await client.query(
+          `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'user_plugin_connections'`,
         )
         if (col.rowCount) {
           const existing = await client.query<{ id: string }>(

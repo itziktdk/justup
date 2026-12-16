@@ -116,6 +116,11 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
               keyVaultUrl: '${keyVaultBaseUrl}session-hmac-secret'
               identity: apiIdentity.id
             }
+            {
+              name: 'plugin-broker-secret'
+              keyVaultUrl: '${keyVaultBaseUrl}plugin-broker-internal-secret'
+              identity: apiIdentity.id
+            }
           ]
         : []
     }
@@ -192,6 +197,14 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
                   {
                     name: 'SESSION_SECRET'
                     secretRef: 'session-secret'
+                  }
+                  {
+                    name: 'PLUGIN_BROKER_SECRET'
+                    secretRef: 'plugin-broker-secret'
+                  }
+                  {
+                    name: 'PLUGIN_OAUTH_CALLBACK_BASE'
+                    value: 'https://apim-${prefix}-prod.azure-api.net/api/v1/plugins'
                   }
                   {
                     name: 'COOKIE_SECURE'

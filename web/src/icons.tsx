@@ -32,6 +32,7 @@ import {
   Upload,
   Users,
   X,
+  Globe2,
 } from 'lucide-react'
 
 export type IconName =
@@ -68,6 +69,7 @@ export type IconName =
   | 'mic'
   | 'phone'
   | 'widget'
+  | 'globe'
 
 const ICONS: Record<IconName, LucideIcon> = {
   chat: MessageCircle,
@@ -103,6 +105,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   mic: Mic,
   phone: Smartphone,
   widget: AppWindow,
+  globe: Globe2,
 }
 
 export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {

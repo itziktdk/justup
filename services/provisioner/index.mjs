@@ -11,6 +11,12 @@ import {
   tenantNetworkPolicies,
 } from './provisioner-lib.mjs'
 import { applyTelegramEgress, syncTelegramChannel } from './telegram-channel.mjs'
+import {
+  applyTenantRouterBrokerEgress,
+  applyWebBrowsingEgress,
+  mergePluginsIntoOpenClaw,
+  syncPluginsIntoTenant,
+} from './plugins-channel.mjs'
 
 const POLL_MS = Number(process.env.POLL_MS ?? 8000)
 const MODEL_PROXY_URL = process.env.MODEL_PROXY_URL ?? 'http://model-proxy.justup-system.svc.cluster.local:8080'
@@ -162,10 +168,72 @@ async function namespaceGone(ns, timeoutMs = 180_000) {
   return false
 }
 
+async function loadPluginFlags(assistantId, userId) {
+  const web = await db.query(
+    `SELECT enabled FROM assistant_plugin_settings WHERE assistant_id = $1 AND plugin_key = 'web_browsing'`,
+    [assistantId],
+  )
+  const webBrowsing = web.rows[0]?.enabled === true
+  const oauth = await db.query(
+    `SELECT provider FROM user_plugin_connections WHERE user_id = $1 AND status = 'connected' AND provider IN ('google', 'microsoft')`,
+    [userId],
+  )
+  const providers = new Set(oauth.rows.map((r) => r.provider))
+  return {
+    webBrowsing,
+    google: providers.has('google'),
+    microsoft: providers.has('microsoft'),
+  }
+}
+
+async function syncPluginsTick() {
+  const stale = await db.query(
+    `SELECT t.assistant_id, t.namespace, a.user_id, t.plugins_synced_at, t.updated_at
+     FROM tenants t
+     JOIN assistants a ON a.id = t.assistant_id
+     WHERE t.status = 'ready' AND t.namespace IS NOT NULL
+       AND (
+         t.plugins_synced_at IS NULL
+         OR t.updated_at > t.plugins_synced_at
+         OR EXISTS (
+           SELECT 1 FROM assistant_plugin_settings s
+           WHERE s.assistant_id = t.assistant_id AND s.updated_at > COALESCE(t.plugins_synced_at, '1970-01-01'::timestamptz)
+         )
+         OR EXISTS (
+           SELECT 1 FROM user_plugin_connections u
+           WHERE u.user_id = a.user_id AND u.updated_at > COALESCE(t.plugins_synced_at, '1970-01-01'::timestamptz)
+         )
+       )
+     LIMIT 5`,
+  )
+  for (const row of stale.rows) {
+    const { assistant_id: assistantId, namespace: ns, user_id: userId } = row
+    const tenantKey = tenantKeyFromAssistantId(assistantId)
+    try {
+      const flags = await loadPluginFlags(assistantId, userId)
+      const base = openclawConfig(tenantKey, MODEL_PROXY_URL)
+      if (flags.webBrowsing || flags.google || flags.microsoft) {
+        await applyWebBrowsingEgress(netApi, ns)
+      }
+      if (flags.google || flags.microsoft) {
+        await applyTenantRouterBrokerEgress(netApi, ns)
+      }
+      await syncPluginsIntoTenant({ k8sApi, ns, baseOpenClaw: base, flags })
+      await db.query(`UPDATE tenants SET plugins_synced_at = now(), updated_at = now() WHERE assistant_id = $1`, [
+        assistantId,
+      ])
+      console.log(JSON.stringify({ event: 'plugins_synced', assistantId, ns, flags }))
+    } catch (err) {
+      console.error(JSON.stringify({ event: 'plugins_sync_error', assistantId, error: String(err) }))
+    }
+  }
+}
+
 async function syncChannelTick() {
   const stale = await db.query(
-    `SELECT t.assistant_id, t.namespace, c.config, c.updated_at
+    `SELECT t.assistant_id, t.namespace, c.config, c.updated_at, a.user_id
      FROM tenants t
+     JOIN assistants a ON a.id = t.assistant_id
      JOIN channels c ON c.assistant_id = t.assistant_id AND c.type = 'telegram' AND c.enabled = true
      WHERE t.status = 'ready' AND t.namespace IS NOT NULL
        AND (t.channels_synced_at IS NULL OR c.updated_at > t.channels_synced_at)
@@ -184,7 +252,9 @@ async function syncChannelTick() {
         )
         continue
       }
-      const base = openclawConfig(tenantKey, MODEL_PROXY_URL)
+      const flags = await loadPluginFlags(assistantId, row.user_id)
+      let base = openclawConfig(tenantKey, MODEL_PROXY_URL)
+      base = mergePluginsIntoOpenClaw(base, { ...flags, namespace: ns })
       await syncTelegramChannel({ k8sApi, appsApi, ns, baseOpenClaw: base, botToken })
       await db.query(
         `UPDATE channels SET config = jsonb_set(COALESCE(config, '{}'::jsonb), '{syncState}', '"synced"'::jsonb)
@@ -338,6 +408,7 @@ while (true) {
   try {
     await tick()
     await syncChannelTick()
+    await syncPluginsTick()
   } catch (err) {
     console.error('tick error', err)
   }
