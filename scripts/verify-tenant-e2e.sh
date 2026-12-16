@@ -14,7 +14,8 @@
 #   export AKS_RG=rg-justup-prod AKS_NAME=aks-justup-prod-we
 set -euo pipefail
 
-API_BASE_URL="${API_BASE_URL:?set internal API base URL (e.g. http://app.orangeriver-....internal:8080)}"
+API_BASE_URL="${API_BASE_URL:?set internal API base URL (e.g. http://<cae-static-ip>/api)}"
+ACA_INGRESS_HOST="${ACA_INGRESS_HOST:-}"
 TEST_EMAIL="${TEST_EMAIL:-e2e-$(date +%s)@justup.test}"
 TEST_PASSWORD="${TEST_PASSWORD:-E2e-Verify-$(openssl rand -hex 6)}"
 HEBREW_PROMPT="${HEBREW_PROMPT:-שלום! ענה במשפט אחד בעברית מה השם שלך כעוזר בינה מלאכותית.}"
@@ -34,13 +35,21 @@ aks_invoke() {
 api() {
   local method=$1 path=$2
   shift 2
-  curl -sS -X "$method" "${API_BASE_URL}${path}" -b "$COOKIE_JAR" -c "$COOKIE_JAR" \
-    -H 'Content-Type: application/json' "$@"
+  local headers=(-H 'Content-Type: application/json')
+  if [ -n "$ACA_INGRESS_HOST" ]; then
+    headers+=(-H "Host: $ACA_INGRESS_HOST")
+  fi
+  curl -sS --connect-timeout 30 --max-time 120 -X "$method" "${API_BASE_URL}${path}" \
+    -b "$COOKIE_JAR" -c "$COOKIE_JAR" "${headers[@]}" "$@"
 }
 
 log "Signup $TEST_EMAIL"
-SIGNUP=$(api POST /v1/auth/signup -d "{\"email\":\"$TEST_EMAIL\",\"password\":\"$TEST_PASSWORD\",\"firstName\":\"E2E\"}")
-echo "$SIGNUP" | jq -e '.user.id' >/dev/null
+SIGNUP=$(api POST /v1/auth/signup -d "{\"email\":\"$TEST_EMAIL\",\"password\":\"$TEST_PASSWORD\",\"firstName\":\"E2E\"}") || true
+if ! echo "$SIGNUP" | jq -e '.user.id' >/dev/null 2>&1; then
+  log "Signup failed; response body:"
+  echo "$SIGNUP" | head -c 2000
+  exit 1
+fi
 
 ASSISTANT_ID=$(api GET /v1/assistants | jq -r '.assistants[0].id')
 [ -n "$ASSISTANT_ID" ] && [ "$ASSISTANT_ID" != null ]
