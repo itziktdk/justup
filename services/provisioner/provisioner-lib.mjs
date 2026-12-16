@@ -24,7 +24,13 @@ export function isValidTenantNamespace(ns) {
   return /^t-[a-f0-9]{12}$/.test(ns)
 }
 
+export function modelProxyOpenAiBaseUrl(modelProxyUrl) {
+  const root = modelProxyUrl.replace(/\/$/, '')
+  return root.endsWith('/v1') ? root : `${root}/v1`
+}
+
 export function openclawConfig(tenantKey, modelProxyUrl) {
+  const baseUrl = modelProxyOpenAiBaseUrl(modelProxyUrl)
   return {
     gateway: {
       mode: 'local',
@@ -36,11 +42,12 @@ export function openclawConfig(tenantKey, modelProxyUrl) {
     },
     agents: {
       defaults: { workspace: '~/.openclaw/workspace', model: { primary: 'justup/gpt-4.1-mini' } },
+      entries: { default: { name: `JustUp ${tenantKey}`, workspace: '~/.openclaw/workspace' } },
     },
     models: {
       providers: {
         justup: {
-          baseUrl: modelProxyUrl,
+          baseUrl,
           api: 'openai-completions',
           // The model proxy authenticates tenants by the X-JustUp-Tenant header and network policy;
           // OpenClaw requires a non-empty apiKey for custom providers.
