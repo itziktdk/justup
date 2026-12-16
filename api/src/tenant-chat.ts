@@ -66,6 +66,21 @@ export function registerTenantChatRoutes(api: Hono): void {
     if (!stream) {
       const data = await upstream.json()
       const reply = data.choices?.[0]?.message?.content ?? ''
+      const lastUser = [...body.messages].reverse().find((m) => m.role === 'user')
+      if (lastUser?.content?.trim()) {
+        await getPool().query(
+          `INSERT INTO messages (assistant_id, user_id, role, content, token_usage)
+           VALUES ($1, $2, 'user', $3, NULL)`,
+          [assistantId, user.id, lastUser.content.trim()],
+        )
+      }
+      if (reply) {
+        await getPool().query(
+          `INSERT INTO messages (assistant_id, user_id, role, content, token_usage)
+           VALUES ($1, $2, 'assistant', $3, $4::jsonb)`,
+          [assistantId, user.id, reply, JSON.stringify(data.usage ?? null)],
+        )
+      }
       return c.json({ reply, usage: data.usage ?? null, source: 'tenant' })
     }
 

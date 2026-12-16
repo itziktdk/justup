@@ -58,3 +58,24 @@ spec:
   ports:
     - port: 8080
       targetPort: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: model-proxy-allow-tenants
+  namespace: justup-system
+spec:
+  podSelector:
+    matchLabels:
+      app: model-proxy
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: justup/tenant
+                operator: Exists
+      ports:
+        - protocol: TCP
+          port: 8080

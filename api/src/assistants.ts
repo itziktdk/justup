@@ -55,4 +55,21 @@ export function registerAssistantRoutes(api: Hono): void {
 
     return c.json({ ok: true })
   })
+
+  api.delete('/v1/assistants/:id', async (c) => {
+    if (!dbEnabled) return c.json({ error: 'Not configured' }, 503)
+    const user = await resolveSession(c)
+    if (!user) return c.json({ error: 'Unauthorized' }, 401)
+
+    const id = c.req.param('id')
+    const owned = await getPool().query(`SELECT 1 FROM assistants WHERE id = $1 AND user_id = $2`, [id, user.id])
+    if (!owned.rowCount) return c.json({ error: 'Not found' }, 404)
+
+    await getPool().query(
+      `UPDATE tenants SET status = 'deleting', updated_at = now()
+       WHERE assistant_id = $1`,
+      [id],
+    )
+    return c.json({ ok: true, status: 'deleting' })
+  })
 }

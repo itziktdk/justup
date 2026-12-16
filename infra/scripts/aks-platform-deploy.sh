@@ -140,11 +140,16 @@ kubectl create secret generic justup-postgres \
   --from-literal=password="$PG_PASS" \
   --dry-run=client -o yaml > "$TMP/01-justup-postgres-secret.yaml"
 
+OPENCLAW_IMAGE="${OPENCLAW_IMAGE:-$ACR_LOGIN/openclaw:2026.12.10}"
+ACA_SUBNET_CIDR="${ACA_SUBNET_CIDR:-10.0.2.0/23}"
+
 for f in model-proxy.yaml tenant-router.yaml provisioner.yaml; do
   sed -e "s|__ACR__|$ACR_LOGIN|g" \
       -e "s|__AOAI_ENDPOINT__|$AOAI_EP|g" \
       -e "s|__AZURE_TENANT_ID__|$TENANT_ID|g" \
       -e "s|__MODEL_PROXY_CLIENT_ID__|$MP_CLIENT_ID|g" \
+      -e "s|__OPENCLAW_IMAGE__|$OPENCLAW_IMAGE|g" \
+      -e "s|__ACA_SUBNET_CIDR__|$ACA_SUBNET_CIDR|g" \
       "$K8S_DIR/$f" > "$TMP/$f"
 done
 
