@@ -39,11 +39,20 @@ export function getPool(): pg.Pool {
   return pool
 }
 
+async function coreSchemaReady(client: pg.Pool | pg.PoolClient): Promise<boolean> {
+  const reg = await client.query<{ users: string | null }>(
+    `SELECT to_regclass('public.users') AS users`,
+  )
+  return Boolean(reg.rows[0]?.users)
+}
+
 export async function pingDatabase(): Promise<boolean> {
   if (!dbEnabled) return false
   await getPool().query('SELECT 1')
-  const migrated = await getPool().query(`SELECT 1 FROM schema_migrations WHERE id = '001_init'`)
-  return (migrated.rowCount ?? 0) > 0
+  if (!(await coreSchemaReady(getPool()))) {
+    throw new Error('users table missing (migrations incomplete)')
+  }
+  return true
 }
 
 export async function migrate(): Promise<void> {
@@ -58,15 +67,41 @@ export async function migrate(): Promise<void> {
     const sql = readFileSync(sqlPath, 'utf8')
     await client.query('BEGIN')
     for (const mig of ['001_init', '002_tenant_meta'] as const) {
-      const existing = await client.query<{ id: string }>('SELECT id FROM schema_migrations WHERE id = $1', [mig])
-      if (existing.rowCount) continue
+      if (mig === '001_init' && (await coreSchemaReady(client))) {
+        const existing = await client.query<{ id: string }>(
+          'SELECT id FROM schema_migrations WHERE id = $1',
+          [mig],
+        )
+        if (!existing.rowCount) {
+          await client.query('INSERT INTO schema_migrations (id) VALUES ($1)', [mig])
+        }
+        continue
+      }
+      if (mig === '002_tenant_meta') {
+        const col = await client.query(
+          `SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'tenants' AND column_name = 'gateway_token_enc'`,
+        )
+        if (col.rowCount) {
+          const existing = await client.query<{ id: string }>(
+            'SELECT id FROM schema_migrations WHERE id = $1',
+            [mig],
+          )
+          if (!existing.rowCount) {
+            await client.query('INSERT INTO schema_migrations (id) VALUES ($1)', [mig])
+          }
+          continue
+        }
+      }
       if (mig === '001_init') {
         await client.query(sql)
       } else {
         const sql2 = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../migrations/002_tenant_meta.sql'), 'utf8')
         await client.query(sql2)
       }
-      await client.query('INSERT INTO schema_migrations (id) VALUES ($1)', [mig])
+      await client.query(
+        `INSERT INTO schema_migrations (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`,
+        [mig],
+      )
     }
     await client.query('COMMIT')
     console.log('db: migrations up to date')
