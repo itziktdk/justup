@@ -54,7 +54,7 @@ export function registerTenantChatRoutes(api: Hono): void {
       },
       body: JSON.stringify({
         messages: body.messages,
-        model: 'justup/gpt-4.1-mini',
+        model: 'openclaw/default',
         stream,
         max_tokens: 800,
       }),

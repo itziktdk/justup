@@ -18,6 +18,7 @@ test('openclawConfig points at model-proxy with tenant header', () => {
   const cfg = openclawConfig('abc12345', 'http://model-proxy.justup-system.svc.cluster.local:8080')
   assert.equal(cfg.agents.defaults.model.primary, 'justup/gpt-4.1-mini')
   assert.equal(cfg.models.providers.justup.models[0].id, 'gpt-4.1-mini')
+  assert.equal(cfg.gateway.http.endpoints.chatCompletions.enabled, true)
   assert.equal(cfg.models.providers.justup.headers['X-JustUp-Tenant'], 'abc12345')
 })
 

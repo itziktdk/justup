@@ -26,7 +26,14 @@ export function isValidTenantNamespace(ns) {
 
 export function openclawConfig(tenantKey, modelProxyUrl) {
   return {
-    gateway: { mode: 'local', bind: 'lan', port: 18789, auth: { mode: 'token' }, controlUi: { enabled: false } },
+    gateway: {
+      mode: 'local',
+      bind: 'lan',
+      port: 18789,
+      auth: { mode: 'token' },
+      controlUi: { enabled: false },
+      http: { endpoints: { chatCompletions: { enabled: true } } },
+    },
     agents: {
       defaults: { workspace: '~/.openclaw/workspace', model: { primary: 'justup/gpt-4.1-mini' } },
     },
