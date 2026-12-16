@@ -1,5 +1,6 @@
 import { randomBytes, createHash } from 'node:crypto'
 import { hash, verify } from '@node-rs/argon2'
+import type { PoolClient } from 'pg'
 import type { Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { Hono } from 'hono'
@@ -105,8 +106,9 @@ export function registerAuthRoutes(api: Hono): void {
       parallelism: 1,
     })
 
-    const client = await getPool().connect()
+    let client: PoolClient | null = null
     try {
+      client = await getPool().connect()
       await client.query('BEGIN')
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO users (email, password_hash, first_name) VALUES ($1, $2, $3) RETURNING id`,
@@ -140,13 +142,21 @@ export function registerAuthRoutes(api: Hono): void {
         assistantId,
       })
     } catch (error) {
-      await client.query('ROLLBACK')
+      if (client) {
+        try {
+          await client.query('ROLLBACK')
+        } catch {
+          /* txn may already be committed */
+        }
+        client.release()
+        client = null
+      }
       const code = (error as { code?: string }).code
       if (code === '23505') return c.json({ error: 'Email already registered' }, 409)
       console.error('signup error', error)
       return c.json({ error: 'Signup failed' }, 500)
     } finally {
-      client.release()
+      client?.release()
     }
   })
 
@@ -167,12 +177,16 @@ export function registerAuthRoutes(api: Hono): void {
     const password = body.password ?? ''
     if (!email || !password) return c.json({ error: 'Email and password required' }, 400)
 
-    const result = await getPool().query<{
-      id: string
-      email: string
-      first_name: string
-      password_hash: string
-    }>(`SELECT id, email, first_name, password_hash FROM users WHERE email = $1`, [email])
+    let result: { rows: { id: string; email: string; first_name: string; password_hash: string }[] }
+    try {
+      result = await getPool().query(
+        `SELECT id, email, first_name, password_hash FROM users WHERE email = $1`,
+        [email],
+      )
+    } catch (error) {
+      console.error('login db error', error)
+      return c.json({ error: 'Database unavailable' }, 503)
+    }
 
     const row = result.rows[0]
     if (!row) return c.json({ error: 'Invalid credentials' }, 401)
