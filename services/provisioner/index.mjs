@@ -12,6 +12,7 @@ const db = new Pool({
   password: process.env.POSTGRES_PASSWORD,
   database: process.env.POSTGRES_DB ?? 'justup',
   port: Number(process.env.POSTGRES_PORT ?? 5432),
+  ssl: { rejectUnauthorized: true },
 })
 
 const kc = new k8s.KubeConfig()

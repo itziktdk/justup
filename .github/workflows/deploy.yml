@@ -75,7 +75,7 @@ jobs:
             --no-pretty-print
       - name: API typecheck
         run: |
-          cd api && npm ci && npm run build
+          cd api && npm ci && npm run build && npm test
       - name: Web build
         run: |
           cd web && npm ci && npm run build
@@ -427,9 +427,14 @@ jobs:
             echo "Health not ready (attempt $i/18); waiting 20s..."
             sleep 20
           done
-          curl "${CURL_OPTS[@]}" "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY" || {
+          HEALTH_JSON=$(curl "${CURL_OPTS[@]}" "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY") || {
             echo "Health failed; response:"
             curl --connect-timeout 10 --max-time 25 -sS "${GATEWAY}/api/v1/health" -H "Ocp-Apim-Subscription-Key: $KEY" -w "\nHTTP %{http_code}\n" || true
+            exit 1
+          }
+          echo "$HEALTH_JSON"
+          echo "$HEALTH_JSON" | grep -q '"dbConnected"[[:space:]]*:[[:space:]]*true' || {
+            echo "::error::/api/v1/health missing dbConnected:true (Postgres TLS)"
             exit 1
           }
           VERSION=$(curl "${CURL_OPTS[@]}" "${GATEWAY}/api/v1/version" -H "Ocp-Apim-Subscription-Key: $KEY")
