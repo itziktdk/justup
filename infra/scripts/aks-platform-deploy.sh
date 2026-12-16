@@ -165,7 +165,11 @@ resolve_internal_api_url() {
 INTERNAL_API_URL="${INTERNAL_API_URL:-$(resolve_internal_api_url)}"
 echo "Using INTERNAL_API_URL=${INTERNAL_API_URL:-<unset>}"
 
-bash "$SCRIPT_DIR/sync-aks-api-secrets.sh" || echo "::warning::sync-aks-api-secrets failed (continuing platform apply)"
+BROKER_FILE="$(mktemp)"
+chmod 600 "$BROKER_FILE"
+bash "$SCRIPT_DIR/rotate-plugin-broker-secret.sh" "$BROKER_FILE"
+PLUGIN_BROKER_FILE="$BROKER_FILE" bash "$SCRIPT_DIR/sync-aks-api-secrets.sh"
+rm -f "$BROKER_FILE"
 
 for f in model-proxy.yaml tenant-router.yaml provisioner.yaml; do
   sed -e "s|__ACR__|$ACR_LOGIN|g" \

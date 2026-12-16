@@ -303,6 +303,13 @@ jobs:
         run: |
           chmod +x infra/scripts/ensure-keyvault-app-secrets.sh
           infra/scripts/ensure-keyvault-app-secrets.sh
+      - name: Rotate plugin broker secret (Key Vault ARM)
+        id: broker
+        run: |
+          chmod +x infra/scripts/rotate-plugin-broker-secret.sh
+          BROKER_FILE="${RUNNER_TEMP}/plugin-broker-internal-secret"
+          infra/scripts/rotate-plugin-broker-secret.sh "$BROKER_FILE"
+          echo "broker_file=$BROKER_FILE" >> "$GITHUB_OUTPUT"
       - name: Deploy container app (internal CAE + private DNS)
         run: |
           TARGET_ENV="cae-justup-prod"
@@ -329,6 +336,7 @@ jobs:
           AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
           AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          PLUGIN_BROKER_FILE: ${{ steps.broker.outputs.broker_file }}
         run: |
           chmod +x infra/scripts/sync-aks-api-secrets.sh
           bash infra/scripts/sync-aks-api-secrets.sh
