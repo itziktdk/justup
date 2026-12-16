@@ -45,7 +45,7 @@ resource kvSecretsOfficer 'Microsoft.Authorization/roleAssignments@2022-04-01' =
   name: guid(subscription().id, resourceGroup().name, keyVaultName, apiIdentityName, 'kv-secrets-officer')
   scope: kv!
   properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b86a8fe4-44cc-494f-98a9-896acbdae46')
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7')
     principalId: apiIdentity.properties.principalId
     principalType: 'ServicePrincipal'
   }
