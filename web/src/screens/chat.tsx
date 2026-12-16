@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { greeting, paletteOf, PROMPTS, replyFor, SAMPLE_NOTE, TONES, uid } from '../data'
 import { apiConfigured, sendChat } from '../lib/api'
 import { fetchMessages, saveMessage, sendTenantChat } from '../lib/auth-api'
+import { isAssistantUuid } from '../lib/uuid'
 import { Icon } from '../icons'
 import { Markdown } from '../markdown'
 import { capped, useStore } from '../store'
@@ -161,7 +162,7 @@ export function Chat() {
   }
 
   async function send(text = draft) {
-    if (!assistant || runLock.current || blocked) return
+    if (!assistant || !isAssistantUuid(assistant.id) || runLock.current || blocked) return
     const clean = text.trim()
     if (!clean && !attachment) return
     const file = attachment

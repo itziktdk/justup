@@ -1,6 +1,7 @@
 import type { Hono } from 'hono'
 import { resolveSession } from './auth.js'
 import { dbEnabled, getPool } from './db.js'
+import { parseAssistantIdParam } from './uuid-param.js'
 
 const routerBase = () => process.env.TENANT_ROUTER_URL?.replace(/\/$/, '') ?? ''
 
@@ -13,7 +14,8 @@ export function registerTenantChatRoutes(api: Hono): void {
     const user = await resolveSession(c)
     if (!user) return c.json({ error: 'Unauthorized' }, 401)
 
-    const assistantId = c.req.param('assistantId')
+    const assistantId = parseAssistantIdParam(c.req.param('assistantId'))
+    if (!assistantId) return c.json({ error: 'Not found' }, 404)
     const tenantRow = await getPool().query<{
       namespace: string | null
       status: string
@@ -93,7 +95,8 @@ export function registerTenantChatRoutes(api: Hono): void {
     if (!dbEnabled) return c.json({ error: 'Not configured' }, 503)
     const user = await resolveSession(c)
     if (!user) return c.json({ error: 'Unauthorized' }, 401)
-    const assistantId = c.req.param('assistantId')
+    const assistantId = parseAssistantIdParam(c.req.param('assistantId'))
+    if (!assistantId) return c.json({ error: 'Not found' }, 404)
     const result = await getPool().query(
       `SELECT t.status, t.namespace, t.updated_at as "updatedAt", t.last_error as "lastError"
        FROM tenants t JOIN assistants a ON a.id = t.assistant_id

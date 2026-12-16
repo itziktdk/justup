@@ -1,6 +1,7 @@
 import type { Hono } from 'hono'
 import { dbEnabled, getPool } from './db.js'
 import { resolveSession } from './auth.js'
+import { parseAssistantIdParam } from './uuid-param.js'
 
 export function registerAssistantRoutes(api: Hono): void {
   api.get('/v1/assistants', async (c) => {
@@ -26,7 +27,8 @@ export function registerAssistantRoutes(api: Hono): void {
     const user = await resolveSession(c)
     if (!user) return c.json({ error: 'Unauthorized' }, 401)
 
-    const id = c.req.param('id')
+    const id = parseAssistantIdParam(c.req.param('id'))
+    if (!id) return c.json({ error: 'Not found' }, 404)
     let body: { status?: string; name?: string }
     try {
       body = await c.req.json()
@@ -38,11 +40,6 @@ export function registerAssistantRoutes(api: Hono): void {
       await getPool().query(
         `UPDATE assistants SET status = $3 WHERE id = $1 AND user_id = $2`,
         [id, user.id, body.status],
-      )
-      await getPool().query(
-        `UPDATE tenants SET status = 'ready', updated_at = now()
-         WHERE assistant_id = $1 AND assistant_id IN (SELECT id FROM assistants WHERE user_id = $2)`,
-        [id, user.id],
       )
     }
     if (body.name) {
@@ -61,7 +58,8 @@ export function registerAssistantRoutes(api: Hono): void {
     const user = await resolveSession(c)
     if (!user) return c.json({ error: 'Unauthorized' }, 401)
 
-    const id = c.req.param('id')
+    const id = parseAssistantIdParam(c.req.param('id'))
+    if (!id) return c.json({ error: 'Not found' }, 404)
     const owned = await getPool().query(`SELECT 1 FROM assistants WHERE id = $1 AND user_id = $2`, [id, user.id])
     if (!owned.rowCount) return c.json({ error: 'Not found' }, 404)
 
