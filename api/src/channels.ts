@@ -3,6 +3,7 @@ import { resolveSession } from './auth.js'
 import { deleteBotToken, storeBotToken } from './channel-secrets.js'
 import { dbEnabled, getPool } from './db.js'
 import { looksLikeBotToken, telegramGetMe } from './telegram.js'
+import { parseAssistantIdParam } from './uuid-param.js'
 
 type TelegramChannelConfig = {
   bot?: string
@@ -31,8 +32,8 @@ export function registerChannelRoutes(api: Hono): void {
     const user = await resolveSession(c)
     if (!user) return c.json({ error: 'Unauthorized' }, 401)
 
-    const assistantId = c.req.param('assistantId')
-    if (!(await ownedAssistant(c, assistantId, user.id))) return c.json({ error: 'Not found' }, 404)
+    const assistantId = parseAssistantIdParam(c.req.param('assistantId'))
+    if (!assistantId || !(await ownedAssistant(c, assistantId, user.id))) return c.json({ error: 'Not found' }, 404)
 
     let body: { botToken?: string }
     try {
@@ -65,8 +66,8 @@ export function registerChannelRoutes(api: Hono): void {
     const user = await resolveSession(c)
     if (!user) return c.json({ error: 'Unauthorized' }, 401)
 
-    const assistantId = c.req.param('assistantId')
-    if (!(await ownedAssistant(c, assistantId, user.id))) return c.json({ error: 'Not found' }, 404)
+    const assistantId = parseAssistantIdParam(c.req.param('assistantId'))
+    if (!assistantId || !(await ownedAssistant(c, assistantId, user.id))) return c.json({ error: 'Not found' }, 404)
 
     let body: { botToken?: string }
     try {
@@ -147,8 +148,8 @@ export function registerChannelRoutes(api: Hono): void {
     const user = await resolveSession(c)
     if (!user) return c.json({ error: 'Unauthorized' }, 401)
 
-    const assistantId = c.req.param('assistantId')
-    if (!(await ownedAssistant(c, assistantId, user.id))) return c.json({ error: 'Not found' }, 404)
+    const assistantId = parseAssistantIdParam(c.req.param('assistantId'))
+    if (!assistantId || !(await ownedAssistant(c, assistantId, user.id))) return c.json({ error: 'Not found' }, 404)
 
     const row = await getPool().query<{ config: TelegramChannelConfig }>(
       `SELECT config FROM channels WHERE assistant_id = $1 AND type = 'telegram'`,
@@ -175,8 +176,8 @@ export function registerChannelRoutes(api: Hono): void {
     if (!dbEnabled) return c.json({ error: 'Not configured' }, 503)
     const user = await resolveSession(c)
     if (!user) return c.json({ error: 'Unauthorized' }, 401)
-    const assistantId = c.req.param('assistantId')
-    if (!(await ownedAssistant(c, assistantId, user.id))) return c.json({ error: 'Not found' }, 404)
+    const assistantId = parseAssistantIdParam(c.req.param('assistantId'))
+    if (!assistantId || !(await ownedAssistant(c, assistantId, user.id))) return c.json({ error: 'Not found' }, 404)
 
     const row = await getPool().query<{ config: TelegramChannelConfig; enabled: boolean; updated_at: Date }>(
       `SELECT config, enabled, updated_at FROM channels WHERE assistant_id = $1 AND type = 'telegram'`,

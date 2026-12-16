@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type Re
 import { boot } from '../boot'
 import { Wordmark } from '../brand'
 import { go, type Route } from '../route'
-import { login as loginApi, signup as signupApi } from '../lib/auth-api'
+import { fetchMe, login as loginApi, signup as signupApi } from '../lib/auth-api'
 import { apiConfigured } from '../lib/api'
 import { useStore } from '../store'
 import { Icon } from '../icons'
@@ -278,9 +278,10 @@ function Signup() {
     setError('')
     try {
       if (apiConfigured()) {
-        const result = await signupApi({ email: mail, password: pass, firstName: name })
-        dispatch({ type: 'signup', firstName: name, email: mail })
-        if (result.assistantId) dispatch({ type: 'set-account-id', assistantId: result.assistantId })
+        await signupApi({ email: mail, password: pass, firstName: name })
+        const me = await fetchMe()
+        if (!me?.user) throw new Error('ההרשמה הצליחה אך החשבון לא נטען')
+        dispatch({ type: 'hydrate-account', user: me.user, assistants: me.assistants })
       } else {
         dispatch({ type: 'signup', firstName: name, email: mail })
       }

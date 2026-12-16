@@ -1,6 +1,7 @@
 import type { Hono } from 'hono'
 import { dbEnabled, getPool } from './db.js'
 import { resolveSession } from './auth.js'
+import { parseAssistantIdParam } from './uuid-param.js'
 
 export function registerMessageRoutes(api: Hono): void {
   api.get('/v1/assistants/:assistantId/messages', async (c) => {
@@ -8,7 +9,8 @@ export function registerMessageRoutes(api: Hono): void {
     const user = await resolveSession(c)
     if (!user) return c.json({ error: 'Unauthorized' }, 401)
 
-    const assistantId = c.req.param('assistantId')
+    const assistantId = parseAssistantIdParam(c.req.param('assistantId'))
+    if (!assistantId) return c.json({ error: 'Not found' }, 404)
     const owned = await getPool().query(`SELECT 1 FROM assistants WHERE id = $1 AND user_id = $2`, [
       assistantId,
       user.id,
@@ -31,7 +33,8 @@ export function registerMessageRoutes(api: Hono): void {
     const user = await resolveSession(c)
     if (!user) return c.json({ error: 'Unauthorized' }, 401)
 
-    const assistantId = c.req.param('assistantId')
+    const assistantId = parseAssistantIdParam(c.req.param('assistantId'))
+    if (!assistantId) return c.json({ error: 'Not found' }, 404)
     let body: { role?: string; content?: string }
     try {
       body = await c.req.json()

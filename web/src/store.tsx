@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useReducer, useState, ty
 import { boot } from './boot'
 import { apiConfigured } from './lib/api'
 import { fetchMe } from './lib/auth-api'
+import { isAssistantUuid } from './lib/uuid'
 import { blankState, demoState, freshReady, provisioningState } from './data'
 import type { Assistant, KbFile, Message, Plan, State, Telegram, Theme, ThreadMsg, Tone } from './types'
 
@@ -66,7 +67,11 @@ function reduce(state: State, action: Action): State {
         subtitle: row.subtitle ?? 'עוזר אישי',
       }))
       const stage =
-        assistants.some((a) => a.status === 'active') || assistants.length === 0 ? 'ready' : 'provisioning'
+        assistants.length === 0
+          ? 'provisioning'
+          : assistants.some((a) => a.status === 'active' || a.status === 'ready')
+            ? 'ready'
+            : 'provisioning'
       return {
         ...state,
         demo: false,
@@ -95,19 +100,8 @@ function reduce(state: State, action: Action): State {
         ),
       }
     case 'provisioned': {
-      const assistant = state.assistants[0] ?? {
-        id: 'noam-new',
-        name: 'נועם',
-        personaId: 'personal',
-        persona: 'עוזר אישי',
-        palette: 'blue' as const,
-        tone: 'warm' as const,
-        skills: ['calendar' as const, 'docs' as const, 'mail' as const],
-        status: 'active' as const,
-        kind: 'personal' as const,
-        subtitle: 'עוזר אישי',
-      }
-      const assistants = state.assistants.length ? state.assistants : [assistant]
+      if (!isAssistantUuid(state.assistants[0]?.id)) return state
+      const assistants = state.assistants
       return {
         ...state,
         stage: 'ready',

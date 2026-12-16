@@ -164,6 +164,13 @@ fi
 
 k8s_apply_bundle "$TMP"
 
+echo "Rollout restart provisioner (pick up rebuilt :latest image)"
+if [ "$K8S_MODE" = invoke ]; then
+  aks_invoke "kubectl -n justup-system rollout restart deployment/provisioner" || true
+else
+  kubectl -n justup-system rollout restart deployment/provisioner || true
+fi
+
 echo "Waiting for tenant-router internal IP..."
 WAIT_ROUNDS=60
 WAIT_SLEEP=15
