@@ -597,8 +597,27 @@ jobs:
           name: swa-ui-screenshots
           path: swa-screenshots/*.png
 
+  tenant-verify-aks:
+    needs: [deploy-container, deploy-aks-platform, smoke]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: In-cluster S2/S3 tenant E2E (OpenClaw Hebrew)
+        run: |
+          set -euo pipefail
+          chmod +x infra/scripts/ci-verify-tenant-e2e.sh
+          bash infra/scripts/ci-verify-tenant-e2e.sh
+
   product-e2e:
-    needs: [smoke-web, deploy-web]
+    needs: [smoke-web, deploy-web, tenant-verify-aks]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
