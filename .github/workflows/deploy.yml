@@ -225,6 +225,10 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Ensure AKS cluster is running
+        run: |
+          chmod +x infra/scripts/ensure-aks-ready.sh
+          infra/scripts/ensure-aks-ready.sh
       - id: pgpass
         run: |
           PASS=$(az deployment group show -g "$AZURE_RG" -n "justup-data-aks-${{ github.run_number }}" \

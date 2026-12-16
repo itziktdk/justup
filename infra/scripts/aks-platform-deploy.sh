@@ -9,6 +9,9 @@ TENANT_ID="${AZURE_TENANT_ID:?}"
 LOCATION="${LOCATION:-westeurope}"
 IDENTITY_NAME="id-justup-model-proxy"
 K8S_DIR="$(cd "$(dirname "$0")/../.." && pwd)/services/k8s/system"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+bash "$SCRIPT_DIR/ensure-aks-ready.sh"
 
 PRIVATE_CLUSTER=$(az aks show -g "$RG" -n "$AKS" --query apiServerAccessProfile.enablePrivateCluster -o tsv 2>/dev/null || echo false)
 K8S_MODE="local"
