@@ -39,11 +39,6 @@ export function registerAssistantRoutes(api: Hono): void {
         `UPDATE assistants SET status = $3 WHERE id = $1 AND user_id = $2`,
         [id, user.id, body.status],
       )
-      await getPool().query(
-        `UPDATE tenants SET status = 'ready', updated_at = now()
-         WHERE assistant_id = $1 AND assistant_id IN (SELECT id FROM assistants WHERE user_id = $2)`,
-        [id, user.id],
-      )
     }
     if (body.name) {
       await getPool().query(`UPDATE assistants SET name = $3 WHERE id = $1 AND user_id = $2`, [

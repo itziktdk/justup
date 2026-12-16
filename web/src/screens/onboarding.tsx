@@ -337,29 +337,37 @@ function Signup() {
 function Provision() {
   const { state, dispatch } = useStore()
   const assistantId = state.assistants[0]?.id
+  const realProvision = apiConfigured() && !state.demo
   const [step, setStep] = useState(boot.hold ? 2 : 0)
-  const done = step >= STAGES.length - 1
+  const [tenantReady, setTenantReady] = useState(false)
+  const done = realProvision ? tenantReady : step >= STAGES.length - 1
 
   useEffect(() => {
     if (!state.user) go('/signup')
   }, [state.user])
 
   useEffect(() => {
-    if (boot.hold || done) return
+    if (boot.hold || done || realProvision) return
     const timer = window.setTimeout(() => setStep((value) => Math.min(STAGES.length - 1, value + 1)), step === 0 ? 900 : 1100)
     return () => window.clearTimeout(timer)
-  }, [step, done])
+  }, [step, done, realProvision])
 
   useEffect(() => {
-    if (!apiConfigured() || state.demo || !assistantId) return
+    if (!realProvision || !assistantId) return
     let stop = false
     void (async () => {
       const { fetchTenantStatus } = await import('../lib/auth-api')
       for (let i = 0; i < 90 && !stop; i += 1) {
         const status = await fetchTenantStatus(assistantId)
-        if (status?.tenant?.status === 'ready') {
+        const tenantStatus = status?.tenant?.status
+        if (tenantStatus === 'error') break
+        if (tenantStatus === 'ready') {
+          setTenantReady(true)
           setStep(STAGES.length - 1)
           break
+        }
+        if (tenantStatus === 'provisioning') {
+          setStep((current) => Math.min(STAGES.length - 2, Math.max(current, 1)))
         }
         await new Promise((r) => window.setTimeout(r, 4000))
       }
@@ -367,16 +375,13 @@ function Provision() {
     return () => {
       stop = true
     }
-  }, [assistantId, state.demo])
+  }, [assistantId, realProvision])
 
   async function finish() {
-    if (apiConfigured() && assistantId && !state.demo) {
+    if (realProvision && !tenantReady) return
+    if (realProvision && assistantId) {
       const { markAssistantReady } = await import('../lib/auth-api')
-      try {
-        await markAssistantReady(assistantId)
-      } catch {
-        // tenant not on AKS yet — mark UI ready anyway
-      }
+      await markAssistantReady(assistantId)
     }
     dispatch({ type: 'provisioned' })
     go('/chat')
@@ -403,9 +408,15 @@ function Provision() {
           ))}
         </ol>
         <div className="stage-actions">
-          <button type="button" className={done ? 'btn primary' : 'btn ghost'} onClick={finish}>
-            {done ? 'לשיחה הראשונה' : 'דלגו לשיחה'}
-          </button>
+          {realProvision ? (
+            <button type="button" className={done ? 'btn primary' : 'btn ghost'} disabled={!done} onClick={finish}>
+              {done ? 'לשיחה הראשונה' : 'ממתינים לסביבה…'}
+            </button>
+          ) : (
+            <button type="button" className={done ? 'btn primary' : 'btn ghost'} onClick={finish}>
+              {done ? 'לשיחה הראשונה' : 'דלגו לשיחה'}
+            </button>
+          )}
         </div>
       </div>
     </section>
