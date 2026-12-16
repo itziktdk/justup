@@ -209,6 +209,10 @@ jobs:
               sleep 20
             done
           done
+      - name: Mirror OpenClaw into ACR (tenant gateway image)
+        run: |
+          chmod +x infra/scripts/import-openclaw-acr.sh
+          infra/scripts/import-openclaw-acr.sh
 
   deploy-aks-platform:
     needs: [deploy-data-aks, build-platform-images]
