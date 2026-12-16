@@ -42,7 +42,8 @@ export function getPool(): pg.Pool {
 export async function pingDatabase(): Promise<boolean> {
   if (!dbEnabled) return false
   await getPool().query('SELECT 1')
-  return true
+  const migrated = await getPool().query(`SELECT 1 FROM schema_migrations WHERE id = '001_init'`)
+  return (migrated.rowCount ?? 0) > 0
 }
 
 export async function migrate(): Promise<void> {

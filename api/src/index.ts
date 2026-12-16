@@ -138,8 +138,15 @@ root.route('/', api)
 
 const port = Number(process.env.PORT ?? 8080)
 
-serve({ fetch: root.fetch, port })
-console.log(`justup-api listening on :${port} (db=${dbEnabled})`)
-migrate().catch((err) => {
-  console.error('db migrate failed:', err)
+async function main() {
+  if (dbEnabled) {
+    await migrate()
+  }
+  serve({ fetch: root.fetch, port })
+  console.log(`justup-api listening on :${port} (db=${dbEnabled})`)
+}
+
+main().catch((err) => {
+  console.error('api startup failed:', err)
+  process.exit(1)
 })
