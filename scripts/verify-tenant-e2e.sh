@@ -55,17 +55,19 @@ api() {
 
 log "Signup $TEST_EMAIL"
 HDR=$(mktemp)
-trap 'rm -f "$COOKIE_JAR" "$HDR"' EXIT
+BODY=$(mktemp)
+trap 'rm -f "$COOKIE_JAR" "$HDR" "$BODY"' EXIT
 curl_common_args
-SIGNUP=$(curl "${CURL_COMMON[@]}" -D "$HDR" -X POST "${API_BASE_URL}/v1/auth/signup" \
+SIGNUP_HTTP=$(curl "${CURL_COMMON[@]}" -D "$HDR" -o "$BODY" -w '%{http_code}' -X POST "${API_BASE_URL}/v1/auth/signup" \
   -H 'Content-Type: application/json' \
   -d "{\"email\":\"$TEST_EMAIL\",\"password\":\"$TEST_PASSWORD\",\"firstName\":\"E2E\"}" \
-  -b "$COOKIE_JAR" -c "$COOKIE_JAR") || true
+  -b "$COOKIE_JAR" -c "$COOKIE_JAR") || SIGNUP_HTTP="000"
+SIGNUP=$(cat "$BODY")
 SESSION_TOKEN=$(grep -i '^set-cookie:.*justup_session=' "$HDR" | head -1 | sed -E 's/.*[Jj]ustup_session=([^;]+).*/\1/')
-rm -f "$HDR"
+rm -f "$HDR" "$BODY"
 trap 'rm -f "$COOKIE_JAR"' EXIT
 if ! echo "$SIGNUP" | jq -e '.user.id' >/dev/null 2>&1; then
-  log "Signup failed; response body:"
+  log "Signup failed HTTP ${SIGNUP_HTTP}; response body:"
   echo "$SIGNUP" | head -c 2000
   exit 1
 fi
