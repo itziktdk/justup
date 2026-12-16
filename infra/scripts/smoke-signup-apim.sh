@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Requires GATEWAY (APIM URL) and optionally APIM subscription key in Ocp-Apim-Subscription-Key env.
+set -euo pipefail
+
+GATEWAY="${GATEWAY:-}"
+if [ -z "$GATEWAY" ]; then
+  echo "::error::GATEWAY not set"
+  exit 1
+fi
+GATEWAY="${GATEWAY%/}"
+
+KEY="${APIM_SUBSCRIPTION_KEY:-}"
+CURL=(curl -sS --connect-timeout 15 --max-time 45 -w "\nHTTP:%{http_code}")
+if [ -n "$KEY" ]; then
+  CURL+=(-H "Ocp-Apim-Subscription-Key: $KEY")
+fi
+
+EMAIL="smoke-signup+$(date +%s)@justup.ai.test"
+BODY=$(printf '{"email":"%s","password":"TestPassw0rd!smoke","firstName":"Smoke"}' "$EMAIL")
+
+echo "APIM signup smoke (expect 201 JSON) email=$EMAIL"
+RESP=$(curl "${CURL[@]}" -X POST "${GATEWAY}/api/v1/auth/signup" \
+  -H "Content-Type: application/json" \
+  -d "$BODY" -o /tmp/smoke-signup-full.json) || true
+
+CODE=$(echo "$RESP" | sed -n 's/^HTTP://p')
+echo "HTTP $CODE"
+head -c 300 /tmp/smoke-signup-full.json
+echo ""
+
+if ! grep -qE '^\s*\{' /tmp/smoke-signup-full.json; then
+  echo "::error::signup smoke did not return JSON (HTTP $CODE)"
+  exit 1
+fi
+if [ "$CODE" != "200" ] && [ "$CODE" != "201" ]; then
+  echo "::error::signup smoke expected 201, got HTTP $CODE"
+  exit 1
+fi
+
+echo "Signup smoke OK."

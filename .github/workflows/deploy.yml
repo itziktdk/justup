@@ -291,6 +291,10 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Ensure Postgres flexible server is running
+        run: |
+          chmod +x infra/scripts/ensure-postgres-ready.sh
+          infra/scripts/ensure-postgres-ready.sh
       - name: Deploy container app (internal CAE + private DNS)
         run: |
           TARGET_ENV="cae-justup-prod"
@@ -394,6 +398,10 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Ensure Postgres flexible server is running
+        run: |
+          chmod +x infra/scripts/ensure-postgres-ready.sh
+          infra/scripts/ensure-postgres-ready.sh
       - name: Smoke test via APIM
         env:
           GATEWAY: ${{ needs.deploy-apim.outputs.gateway_url }}
@@ -447,6 +455,8 @@ jobs:
             exit 1
           fi
           echo "Direct ACA not publicly reachable (HTTP ${DIRECT_CODE}) — OK"
+          chmod +x infra/scripts/smoke-signup-apim.sh
+          APIM_SUBSCRIPTION_KEY="$KEY" GATEWAY="$GATEWAY" bash infra/scripts/smoke-signup-apim.sh
           echo "Smoke tests passed."
 
   cleanup-legacy:
@@ -553,6 +563,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Ensure Postgres flexible server is running
+        run: |
+          chmod +x infra/scripts/ensure-postgres-ready.sh
+          infra/scripts/ensure-postgres-ready.sh
       - name: Playwright S1 + full product E2E
         env:
           SWA_URL: ${{ needs.deploy-web.outputs.swa_url }}
