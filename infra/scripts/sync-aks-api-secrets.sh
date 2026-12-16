@@ -1,13 +1,25 @@
 #!/usr/bin/env bash
-# Copy platform secrets from Key Vault into justup-api-secrets and refresh tenant-router INTERNAL_API_URL.
+# Push plugin-broker secret to AKS and refresh tenant-router INTERNAL_API_URL (no Key Vault data-plane reads).
 set -euo pipefail
 
 RG="${AZURE_RG:-rg-justup-prod}"
 AKS="${AKS_NAME:-aks-justup-prod-we}"
-KV_NAME="${KEY_VAULT_NAME:-$(az keyvault list -g "$RG" --query "[0].name" -o tsv)}"
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-bash "$SCRIPT_DIR/ensure-keyvault-app-secrets.sh"
+if [ -n "${PLUGIN_BROKER_FILE:-}" ] && [ -f "$PLUGIN_BROKER_FILE" ]; then
+  BROKER_VAL=$(<"$PLUGIN_BROKER_FILE")
+elif [ -n "${PLUGIN_BROKER_INTERNAL_SECRET:-}" ]; then
+  BROKER_VAL="$PLUGIN_BROKER_INTERNAL_SECRET"
+else
+  echo "::error::Set PLUGIN_BROKER_FILE or PLUGIN_BROKER_INTERNAL_SECRET (run rotate-plugin-broker-secret.sh first)"
+  exit 1
+fi
+
+if [ -z "$BROKER_VAL" ]; then
+  echo "::error::Plugin broker secret value is empty"
+  exit 1
+fi
+
+echo "::add-mask::$BROKER_VAL"
 
 PRIVATE_CLUSTER=$(az aks show -g "$RG" -n "$AKS" --query apiServerAccessProfile.enablePrivateCluster -o tsv 2>/dev/null || echo false)
 K8S_MODE="local"
@@ -33,31 +45,37 @@ aks_invoke() {
   fi
 }
 
-kv_read_value() {
-  local name="$1"
-  local v
-  v=$(az keyvault secret show --vault-name "$KV_NAME" -n "$name" --query value -o tsv)
-  if [ -z "$v" ] || [ "$v" = "null" ]; then
-    echo "::error::Empty Key Vault secret: $name"
-    return 1
-  fi
-  echo "$v"
-}
-
-SESSION_VAL=$(kv_read_value "session-hmac-secret")
-BROKER_VAL=$(kv_read_value "plugin-broker-internal-secret")
+BROKER_B64=$(printf '%s' "$BROKER_VAL" | base64 -w0 2>/dev/null || printf '%s' "$BROKER_VAL" | base64)
+PATCH_JSON=$(jq -n --arg b64 "$BROKER_B64" '{data: {"plugin-broker-internal-secret": $b64}}')
 
 TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+# Merge broker key only — do not read or replace session-hmac-secret in the cluster.
 kubectl create secret generic justup-api-secrets \
   --namespace justup-system \
-  --from-literal=session-hmac-secret="$SESSION_VAL" \
   --from-literal=plugin-broker-internal-secret="$BROKER_VAL" \
-  --dry-run=client -o yaml > "$TMP/justup-api-secrets.yaml"
+  --dry-run=client -o yaml >"$TMP/justup-api-secrets-broker.yaml"
+
+printf '%s' "$PATCH_JSON" >"$TMP/broker-patch.json"
+
+INVOKE_CMD='set -euo pipefail
+if kubectl get secret justup-api-secrets -n justup-system >/dev/null 2>&1; then
+  kubectl patch secret justup-api-secrets -n justup-system --type merge --patch-file broker-patch.json
+else
+  kubectl apply -f justup-api-secrets-broker.yaml
+fi
+kubectl -n justup-system rollout restart deployment/tenant-router'
 
 if [ "$K8S_MODE" = invoke ]; then
-  aks_invoke "kubectl apply -f justup-api-secrets.yaml" "$TMP/justup-api-secrets.yaml"
+  aks_invoke "$INVOKE_CMD" "$TMP/broker-patch.json" "$TMP/justup-api-secrets-broker.yaml"
 else
-  kubectl apply -f "$TMP/justup-api-secrets.yaml"
+  if kubectl get secret justup-api-secrets -n justup-system -o name >/dev/null 2>&1; then
+    kubectl patch secret justup-api-secrets -n justup-system --type merge --patch "$PATCH_JSON"
+  else
+    kubectl apply -f "$TMP/justup-api-secrets-broker.yaml"
+  fi
+  kubectl -n justup-system rollout restart deployment/tenant-router
 fi
 
 resolve_internal_api_url() {
@@ -78,7 +96,7 @@ resolve_internal_api_url() {
 
 INTERNAL_API_URL="${INTERNAL_API_URL:-$(resolve_internal_api_url)}"
 if [ -z "$INTERNAL_API_URL" ]; then
-  echo "::warning::INTERNAL_API_URL not resolved (container app not deployed yet); tenant-router broker stays degraded until next sync"
+  echo "::warning::INTERNAL_API_URL not resolved; tenant-router broker URL unchanged"
   exit 0
 fi
 
@@ -91,4 +109,4 @@ else
   eval "$PATCH_CMD"
 fi
 
-echo "AKS justup-api-secrets and tenant-router INTERNAL_API_URL synced."
+echo "AKS plugin-broker secret and tenant-router synced."

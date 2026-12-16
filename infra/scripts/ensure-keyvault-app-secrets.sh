@@ -31,16 +31,11 @@ put_secret_arm() {
     --url "$(kv_arm_base)/${name}?api-version=2023-07-01" \
     --body "$body" \
     -o none
-  echo "::add-mask::$value"
   echo "Ensured KV secret: $name"
 }
 
 rand_hex() {
   openssl rand -hex 32
-}
-
-rand_broker() {
-  openssl rand -base64 48 | tr -d '\n/+=' | head -c 64
 }
 
 echo "Key Vault ensure: $KV_NAME"
@@ -73,11 +68,7 @@ for placeholder in ms-oauth-client-id ms-oauth-client-secret; do
   fi
 done
 
-if ! secret_exists_arm "plugin-broker-internal-secret"; then
-  put_secret_arm "plugin-broker-internal-secret" "$(rand_broker)"
-else
-  echo "KV secret exists (skip): plugin-broker-internal-secret"
-fi
+# plugin-broker-internal-secret: rotated every deploy via rotate-plugin-broker-secret.sh
 
 if ! secret_exists_arm "plugin-token-enc-key"; then
   put_secret_arm "plugin-token-enc-key" "$(rand_hex)"
