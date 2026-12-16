@@ -17,7 +17,7 @@ test('PKCE challenge matches verifier', () => {
 })
 
 test('encryptRefreshToken round-trip', () => {
-  process.env.SESSION_SECRET = 'unit-test-secret'
+  process.env.PLUGIN_TOKEN_ENC_KEY = 'unit-test-plugin-token-key'
   const plain = 'refresh-token-abcdef'
   const enc = encryptRefreshToken(plain)
   assert.notEqual(enc, plain)

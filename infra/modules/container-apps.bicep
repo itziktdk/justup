@@ -121,6 +121,31 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
               keyVaultUrl: '${keyVaultBaseUrl}plugin-broker-internal-secret'
               identity: apiIdentity.id
             }
+            {
+              name: 'plugin-token-enc-key'
+              keyVaultUrl: '${keyVaultBaseUrl}plugin-token-enc-key'
+              identity: apiIdentity.id
+            }
+            {
+              name: 'google-oauth-client-id'
+              keyVaultUrl: '${keyVaultBaseUrl}google-oauth-client-id'
+              identity: apiIdentity.id
+            }
+            {
+              name: 'google-oauth-client-secret'
+              keyVaultUrl: '${keyVaultBaseUrl}google-oauth-client-secret'
+              identity: apiIdentity.id
+            }
+            {
+              name: 'ms-oauth-client-id'
+              keyVaultUrl: '${keyVaultBaseUrl}ms-oauth-client-id'
+              identity: apiIdentity.id
+            }
+            {
+              name: 'ms-oauth-client-secret'
+              keyVaultUrl: '${keyVaultBaseUrl}ms-oauth-client-secret'
+              identity: apiIdentity.id
+            }
           ]
         : []
     }
@@ -201,6 +226,26 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
                   {
                     name: 'PLUGIN_BROKER_SECRET'
                     secretRef: 'plugin-broker-secret'
+                  }
+                  {
+                    name: 'PLUGIN_TOKEN_ENC_KEY'
+                    secretRef: 'plugin-token-enc-key'
+                  }
+                  {
+                    name: 'GOOGLE_OAUTH_CLIENT_ID'
+                    secretRef: 'google-oauth-client-id'
+                  }
+                  {
+                    name: 'GOOGLE_OAUTH_CLIENT_SECRET'
+                    secretRef: 'google-oauth-client-secret'
+                  }
+                  {
+                    name: 'MS_OAUTH_CLIENT_ID'
+                    secretRef: 'ms-oauth-client-id'
+                  }
+                  {
+                    name: 'MS_OAUTH_CLIENT_SECRET'
+                    secretRef: 'ms-oauth-client-secret'
                   }
                   {
                     name: 'PLUGIN_OAUTH_CALLBACK_BASE'

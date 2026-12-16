@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { encryptSecret, decryptSecret } from './crypto.js'
+import { encryptPluginToken, decryptPluginToken } from './plugin-tokens-crypto.js'
 
 export function generatePkcePair(): { verifier: string; challenge: string } {
   const verifier = randomBytes(32).toString('base64url')
@@ -12,11 +12,11 @@ export function generateOAuthState(): string {
 }
 
 export function encryptRefreshToken(refreshToken: string): string {
-  return encryptSecret(refreshToken)
+  return encryptPluginToken(refreshToken)
 }
 
 export function decryptRefreshToken(blob: string): string {
-  return decryptSecret(blob)
+  return decryptPluginToken(blob)
 }
 
 export function buildGoogleAuthUrl(params: {

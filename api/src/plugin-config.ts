@@ -30,6 +30,10 @@ const KV_SECRET_NAMES: Record<OAuthProvider, { id: string; secret: string }> = {
 
 let secretCache: Partial<Record<string, string>> = {}
 
+function isUsableSecretValue(value: string | null | undefined): value is string {
+  return Boolean(value && value.trim() && value !== 'OWNER_MUST_REPLACE')
+}
+
 function kvUrl(): string | null {
   const name = process.env.KEY_VAULT_NAME?.trim()
   if (!name) return null
@@ -44,7 +48,7 @@ async function readKvSecret(name: string): Promise<string | null> {
     const client = new SecretClient(url, new DefaultAzureCredential())
     const res = await client.getSecret(name)
     const value = res.value?.trim()
-    if (!value || value === 'OWNER_MUST_REPLACE') return null
+    if (!isUsableSecretValue(value)) return null
     secretCache[name] = value
     return value
   } catch {
@@ -63,19 +67,31 @@ export function oauthRedirectUri(provider: OAuthProvider): string {
   return `${oauthCallbackBase()}/${provider}/callback`
 }
 
+function envOAuth(provider: OAuthProvider): { id: string | null; secret: string | null } {
+  if (provider === 'google') {
+    return {
+      id: isUsableSecretValue(process.env.GOOGLE_OAUTH_CLIENT_ID) ? process.env.GOOGLE_OAUTH_CLIENT_ID.trim() : null,
+      secret: isUsableSecretValue(process.env.GOOGLE_OAUTH_CLIENT_SECRET)
+        ? process.env.GOOGLE_OAUTH_CLIENT_SECRET.trim()
+        : null,
+    }
+  }
+  return {
+    id: isUsableSecretValue(process.env.MS_OAUTH_CLIENT_ID) ? process.env.MS_OAUTH_CLIENT_ID.trim() : null,
+    secret: isUsableSecretValue(process.env.MS_OAUTH_CLIENT_SECRET) ? process.env.MS_OAUTH_CLIENT_SECRET.trim() : null,
+  }
+}
+
 export async function oauthClientConfig(provider: OAuthProvider): Promise<
   | { ready: true; clientId: string; clientSecret: string }
   | { ready: false; reason: 'missing_kv' | 'missing_secrets' }
 > {
   const names = KV_SECRET_NAMES[provider]
-  const clientId = (await readKvSecret(names.id)) ?? process.env[`${provider.toUpperCase()}_OAUTH_CLIENT_ID`]?.trim()
-  const clientSecret =
-    (await readKvSecret(names.secret)) ?? process.env[`${provider.toUpperCase()}_OAUTH_CLIENT_SECRET`]?.trim()
-  if (!kvUrl() && !(clientId && clientSecret)) {
-    return { ready: false, reason: 'missing_kv' }
-  }
+  const fromEnv = envOAuth(provider)
+  const clientId = fromEnv.id ?? (await readKvSecret(names.id))
+  const clientSecret = fromEnv.secret ?? (await readKvSecret(names.secret))
   if (!clientId || !clientSecret) {
-    return { ready: false, reason: 'missing_secrets' }
+    return { ready: false, reason: kvUrl() || fromEnv.id ? 'missing_secrets' : 'missing_kv' }
   }
   return { ready: true, clientId, clientSecret }
 }

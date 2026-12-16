@@ -80,6 +80,8 @@ if [ -n "$KV_NAME" ] && [ -n "${AZURE_CLIENT_ID:-}" ]; then
   sleep 25
 fi
 
+bash "$SCRIPT_DIR/ensure-keyvault-app-secrets.sh"
+
 echo "Kubelet AcrPull on $ACR"
 ACR_ID=$(az acr show -g "$RG" -n "$ACR" --query id -o tsv)
 KUBELET=$(az aks show -g "$RG" -n "$AKS" --query identityProfile.kubeletidentity.objectId -o tsv)
@@ -143,7 +145,27 @@ kubectl create secret generic justup-postgres \
 OPENCLAW_IMAGE="${OPENCLAW_IMAGE:-$ACR_LOGIN/openclaw:2026.12.10}"
 ACA_SUBNET_CIDR="${ACA_SUBNET_CIDR:-10.0.2.0/23}"
 KEY_VAULT_NAME="${KEY_VAULT_NAME:-kv-justup-prod}"
-INTERNAL_API_URL="${INTERNAL_API_URL:-}"
+
+resolve_internal_api_url() {
+  if az containerapp show -n ca-justup-api -g "$RG" -o none 2>/dev/null; then
+    local fqdn
+    fqdn=$(az containerapp show -n ca-justup-api -g "$RG" --query properties.configuration.ingress.fqdn -o tsv)
+    echo "http://${fqdn}"
+    return 0
+  fi
+  local domain
+  domain=$(az containerapp env show -n cae-justup-prod -g "$RG" --query properties.defaultDomain -o tsv 2>/dev/null || true)
+  if [ -n "$domain" ] && [ "$domain" != "null" ]; then
+    echo "http://ca-justup-api.internal.${domain}"
+    return 0
+  fi
+  echo ""
+}
+
+INTERNAL_API_URL="${INTERNAL_API_URL:-$(resolve_internal_api_url)}"
+echo "Using INTERNAL_API_URL=${INTERNAL_API_URL:-<unset>}"
+
+bash "$SCRIPT_DIR/sync-aks-api-secrets.sh" || echo "::warning::sync-aks-api-secrets failed (continuing platform apply)"
 
 for f in model-proxy.yaml tenant-router.yaml provisioner.yaml; do
   sed -e "s|__ACR__|$ACR_LOGIN|g" \
