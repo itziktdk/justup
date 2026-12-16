@@ -69,7 +69,7 @@ function reduce(state: State, action: Action): State {
       const stage =
         assistants.length === 0
           ? 'provisioning'
-          : assistants.some((a) => a.status === 'active' || a.status === 'ready')
+          : assistants.some((a) => a.status === 'active')
             ? 'ready'
             : 'provisioning'
       return {
