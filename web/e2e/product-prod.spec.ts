@@ -28,8 +28,8 @@ test.describe('production product E2E', () => {
     await page.screenshot({ path: '/opt/cursor/artifacts/e2e-03-chat.png', fullPage: true })
 
     await page.goto(`${baseURL}/#/settings`)
-    await page.getByRole('button', { name: 'יציאה' }).click()
-    await page.getByRole('button', { name: 'יציאה' }).click() // confirm dialog
+    await page.locator('#main').getByRole('button', { name: 'יציאה' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'יציאה' }).click()
 
     await page.goto(`${baseURL}/#/login`)
     await page.locator('input[type="email"]').fill(email)

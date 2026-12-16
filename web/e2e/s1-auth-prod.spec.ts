@@ -21,8 +21,8 @@ test('S1 production signup session logout login', async ({ page }) => {
   await page.screenshot({ path: '/opt/cursor/artifacts/s1-03-chat.png', fullPage: true })
 
   await page.goto(`${baseURL}/#/settings`)
-  await page.getByRole('button', { name: 'יציאה' }).click()
-  await page.getByRole('button', { name: 'יציאה' }).click()
+  await page.locator('#main').getByRole('button', { name: 'יציאה' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'יציאה' }).click()
   await page.screenshot({ path: '/opt/cursor/artifacts/s1-04-logout.png', fullPage: true })
 
   await page.goto(`${baseURL}/#/login`)
