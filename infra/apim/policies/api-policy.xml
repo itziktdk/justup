@@ -8,7 +8,6 @@
     <rewrite-uri template="@(context.Request.OriginalUrl.Path.Replace(&quot;/api&quot;,&quot;&quot;))" copy-unmatched-params="true" />
   </inbound>
   <backend>
-    <base />
     <forward-request timeout="120" />
   </backend>
   <outbound>
