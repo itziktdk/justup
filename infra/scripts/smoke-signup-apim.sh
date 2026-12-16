@@ -10,14 +10,13 @@ fi
 GATEWAY="${GATEWAY%/}"
 
 KEY="${APIM_SUBSCRIPTION_KEY:-}"
-CURL=(curl -sS --connect-timeout 15 --max-time 45 -w "\nHTTP:%{http_code}")
+CURL_BASE=(curl -sS --connect-timeout 15 --max-time 45)
 if [ -n "$KEY" ]; then
-  CURL+=(-H "Ocp-Apim-Subscription-Key: $KEY")
+  CURL_BASE+=(-H "Ocp-Apim-Subscription-Key: $KEY")
 fi
 
 echo "APIM health smoke (expect dbConnected true)"
-HEALTH=$(curl "${CURL[@]}" "${GATEWAY}/api/v1/health" -o /tmp/smoke-health.json)
-HCODE=$(echo "$HEALTH" | sed -n 's/^HTTP://p')
+HCODE=$("${CURL_BASE[@]}" -o /tmp/smoke-health.json -w "%{http_code}" "${GATEWAY}/api/v1/health")
 if [ "$HCODE" != "200" ]; then
   echo "::error::health HTTP $HCODE"
   cat /tmp/smoke-health.json
@@ -34,11 +33,10 @@ EMAIL="smoke-signup+$(date +%s)@justup.ai.test"
 BODY=$(printf '{"email":"%s","password":"TestPassw0rd!smoke","firstName":"Smoke"}' "$EMAIL")
 
 echo "APIM signup smoke (expect 201 JSON) email=$EMAIL"
-RESP=$(curl "${CURL[@]}" -X POST "${GATEWAY}/api/v1/auth/signup" \
+CODE=$("${CURL_BASE[@]}" -o /tmp/smoke-signup-full.json -w "%{http_code}" \
+  -X POST "${GATEWAY}/api/v1/auth/signup" \
   -H "Content-Type: application/json" \
-  -d "$BODY" -o /tmp/smoke-signup-full.json) || true
-
-CODE=$(echo "$RESP" | sed -n 's/^HTTP://p')
+  -d "$BODY") || CODE=000
 echo "HTTP $CODE"
 head -c 300 /tmp/smoke-signup-full.json
 echo ""
