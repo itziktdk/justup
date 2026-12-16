@@ -27,6 +27,11 @@ test.describe('production product E2E', () => {
     })
     await page.screenshot({ path: '/opt/cursor/artifacts/e2e-03-chat.png', fullPage: true })
 
+    await page.goto(`${baseURL}/#/channels`)
+    await expect(page.getByRole('heading', { name: 'איפה עוד אפשר לדבר' })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('יוצרים בוט ב־BotFather')).toBeVisible()
+    await page.screenshot({ path: '/opt/cursor/artifacts/e2e-04-telegram.png', fullPage: true })
+
     await page.goto(`${baseURL}/#/settings`)
     await page.locator('#main').getByRole('button', { name: 'יציאה' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'יציאה' }).click()
@@ -38,5 +43,6 @@ test.describe('production product E2E', () => {
 
     await expect(page).toHaveURL(/#\/chat/, { timeout: 30_000 })
     await expect(page.getByText('שלום, מה שלומך היום?')).toBeVisible()
+    await page.screenshot({ path: '/opt/cursor/artifacts/e2e-05-relogin.png', fullPage: true })
   })
 })
