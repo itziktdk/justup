@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test'
 const baseURL = process.env.SWA_URL ?? 'https://gray-sky-0a12e4203.4.azurestaticapps.net'
 
 test('S1 production signup session logout login', async ({ page }) => {
+  test.setTimeout(900_000)
   const email = `s1+${Date.now()}@justup.ai.test`
   const password = 'TestPassw0rd!s1'
 
@@ -16,7 +17,9 @@ test('S1 production signup session logout login', async ({ page }) => {
   await expect(page).toHaveURL(/#\/provision/, { timeout: 60_000 })
   await page.screenshot({ path: '/opt/cursor/artifacts/s1-02-provision.png', fullPage: true })
 
-  await page.getByRole('button', { name: /לשיחה|דלגו/ }).click({ timeout: 180_000 })
+  const readyBtn = page.getByRole('button', { name: 'לשיחה הראשונה' })
+  await expect(readyBtn).toBeEnabled({ timeout: 600_000 })
+  await readyBtn.click()
   await expect(page).toHaveURL(/#\/chat/, { timeout: 60_000 })
   await page.screenshot({ path: '/opt/cursor/artifacts/s1-03-chat.png', fullPage: true })
 

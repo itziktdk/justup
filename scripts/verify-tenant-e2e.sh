@@ -63,7 +63,9 @@ SIGNUP_HTTP=$(curl "${CURL_COMMON[@]}" -D "$HDR" -o "$BODY" -w '%{http_code}' -X
   -d "{\"email\":\"$TEST_EMAIL\",\"password\":\"$TEST_PASSWORD\",\"firstName\":\"E2E\"}" \
   -b "$COOKIE_JAR" -c "$COOKIE_JAR") || SIGNUP_HTTP="000"
 SIGNUP=$(cat "$BODY")
-SESSION_TOKEN=$(grep -i '^set-cookie:.*justup_session=' "$HDR" | head -1 | sed -E 's/.*[Jj]ustup_session=([^;]+).*/\1/')
+SESSION_TOKEN=$(
+  grep -i '^set-cookie:.*justup_session=' "$HDR" | head -1 | tr -d '\r' | grep -oi 'justup_session=[^;]*' | head -1 | cut -d= -f2-
+)
 rm -f "$HDR" "$BODY"
 trap 'rm -f "$COOKIE_JAR"' EXIT
 if ! echo "$SIGNUP" | jq -e '.user.id' >/dev/null 2>&1; then

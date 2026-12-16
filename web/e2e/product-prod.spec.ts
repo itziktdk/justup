@@ -2,8 +2,26 @@ import { test, expect } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 const baseURL = process.env.SWA_URL ?? 'https://gray-sky-0a12e4203.4.azurestaticapps.net'
-const ARTIFACT_DIR = '/cursor/stores/self/artifacts'
-mkdirSync(ARTIFACT_DIR, { recursive: true })
+const STORE_ARTIFACT_DIR = '/cursor/stores/self/artifacts'
+const CI_ARTIFACT_DIR = process.env.E2E_ARTIFACT_DIR ?? '/opt/cursor/artifacts'
+
+function ensureArtifactDirs(): { primary: string; screenshotPaths: (name: string) => string[] } {
+  mkdirSync(CI_ARTIFACT_DIR, { recursive: true })
+  const dirs = [CI_ARTIFACT_DIR]
+  try {
+    mkdirSync(STORE_ARTIFACT_DIR, { recursive: true })
+    dirs.push(STORE_ARTIFACT_DIR)
+  } catch {
+    // GitHub Actions runners cannot write agent store paths
+  }
+  const primary = dirs.includes(STORE_ARTIFACT_DIR) ? STORE_ARTIFACT_DIR : CI_ARTIFACT_DIR
+  return {
+    primary,
+    screenshotPaths: (name) => dirs.map((d) => `${d}/${name}`),
+  }
+}
+
+const { primary: ARTIFACT_DIR, screenshotPaths } = ensureArtifactDirs()
 
 async function tenantFromPage(page: import('@playwright/test').Page) {
   return page.evaluate(async () => {
@@ -27,10 +45,8 @@ test.describe('production product E2E', () => {
 
     test.setTimeout(900_000)
 
-    const shot = (name: string) => {
-      const paths = [`${ARTIFACT_DIR}/${name}`, `/opt/cursor/artifacts/${name}`]
-      return Promise.all(paths.map((p) => page.screenshot({ path: p, fullPage: true })))
-    }
+    const shot = (name: string) =>
+      Promise.all(screenshotPaths(name).map((p) => page.screenshot({ path: p, fullPage: true })))
 
     await page.goto(`${baseURL}/#/signup`)
     await page.getByPlaceholder('השם הפרטי').fill('בדיקה')
