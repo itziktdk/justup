@@ -3,22 +3,34 @@
   "info": {
     "title": "JustUp API",
     "version": "1.0.0",
-    "description": "Hebrew-first JustUp platform API — APIM operation catalog (must match registered Hono routes)"
+    "description": "Hebrew-first JustUp platform API \u2014 APIM operation catalog (must match registered Hono routes)"
   },
-  "servers": [{ "url": "https://gateway.example/api" }],
+  "servers": [
+    {
+      "url": "https://gateway.example/api"
+    }
+  ],
   "paths": {
     "/v1/health": {
       "get": {
         "operationId": "health",
         "summary": "Health check",
-        "responses": { "200": { "description": "OK" } }
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
       }
     },
     "/v1/version": {
       "get": {
         "operationId": "version",
         "summary": "Build and API version",
-        "responses": { "200": { "description": "Version info" } }
+        "responses": {
+          "200": {
+            "description": "Version info"
+          }
+        }
       }
     },
     "/v1/chat": {
@@ -27,9 +39,19 @@
         "summary": "Platform chat completion",
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
         },
-        "responses": { "200": { "description": "Reply" } }
+        "responses": {
+          "200": {
+            "description": "Reply"
+          }
+        }
       }
     },
     "/v1/auth/signup": {
@@ -38,9 +60,22 @@
         "summary": "Create account",
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
         },
-        "responses": { "201": { "description": "Created" }, "400": { "description": "Validation error" } }
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
       }
     },
     "/v1/auth/login": {
@@ -49,110 +84,375 @@
         "summary": "Login",
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
         },
-        "responses": { "200": { "description": "OK" }, "401": { "description": "Unauthorized" } }
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
       }
     },
     "/v1/auth/logout": {
       "post": {
         "operationId": "authLogout",
         "summary": "Logout",
-        "responses": { "204": { "description": "No content" } }
+        "responses": {
+          "204": {
+            "description": "No content"
+          }
+        }
       }
     },
     "/v1/auth/me": {
       "get": {
         "operationId": "authMe",
         "summary": "Current user",
-        "responses": { "200": { "description": "User" }, "401": { "description": "Unauthorized" } }
+        "responses": {
+          "200": {
+            "description": "User"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
       }
     },
     "/v1/assistants": {
       "get": {
         "operationId": "listAssistants",
         "summary": "List assistants",
-        "responses": { "200": { "description": "Assistants" } }
+        "responses": {
+          "200": {
+            "description": "Assistants"
+          }
+        }
       }
     },
     "/v1/assistants/{id}": {
       "patch": {
         "operationId": "patchAssistant",
         "summary": "Update assistant",
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
         },
-        "responses": { "200": { "description": "OK" } }
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
       },
       "delete": {
         "operationId": "deleteAssistant",
         "summary": "Delete assistant and queue tenant deprovision",
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "OK" } }
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
       }
     },
     "/v1/assistants/{assistantId}/messages": {
       "get": {
         "operationId": "listMessages",
         "parameters": [
-          { "name": "assistantId", "in": "path", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "assistantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
-        "responses": { "200": { "description": "Messages" } }
+        "responses": {
+          "200": {
+            "description": "Messages"
+          }
+        }
       },
       "post": {
         "operationId": "createMessage",
         "parameters": [
-          { "name": "assistantId", "in": "path", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "assistantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
         },
-        "responses": { "200": { "description": "OK" } }
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
       }
     },
     "/v1/assistants/{assistantId}/tenant": {
       "get": {
         "operationId": "getTenant",
         "parameters": [
-          { "name": "assistantId", "in": "path", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "assistantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
-        "responses": { "200": { "description": "Tenant status" } }
+        "responses": {
+          "200": {
+            "description": "Tenant status"
+          }
+        }
       }
     },
     "/v1/assistants/{assistantId}/chat": {
       "post": {
         "operationId": "assistantChat",
         "parameters": [
-          { "name": "assistantId", "in": "path", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "assistantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
         },
-        "responses": { "200": { "description": "Tenant assistant reply" } }
+        "responses": {
+          "200": {
+            "description": "Tenant assistant reply"
+          }
+        }
       }
     },
     "/v1/assistants/{assistantId}/channels/telegram": {
       "get": {
         "operationId": "getTelegramChannel",
         "parameters": [
-          { "name": "assistantId", "in": "path", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "assistantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
-        "responses": { "200": { "description": "Telegram channel config" } }
+        "responses": {
+          "200": {
+            "description": "Telegram channel config"
+          }
+        }
       },
       "put": {
         "operationId": "putTelegramChannel",
         "parameters": [
-          { "name": "assistantId", "in": "path", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "assistantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
         },
-        "responses": { "200": { "description": "OK" } }
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/plugins": {
+      "get": {
+        "operationId": "listPlugins",
+        "summary": "List available and connected plugins",
+        "responses": {
+          "200": {
+            "description": "Plugins list"
+          }
+        }
+      }
+    },
+    "/v1/plugins/{provider}/connect": {
+      "post": {
+        "operationId": "connectPlugin",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OAuth authorization URL"
+          }
+        }
+      }
+    },
+    "/v1/plugins/{provider}/callback": {
+      "get": {
+        "operationId": "pluginOAuthCallback",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect back to UI"
+          }
+        }
+      }
+    },
+    "/v1/plugins/{provider}/disconnect": {
+      "post": {
+        "operationId": "disconnectPlugin",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Disconnected"
+          }
+        }
+      }
+    },
+    "/v1/plugins/assistants/{assistantId}/web-browsing": {
+      "put": {
+        "operationId": "setAssistantWebBrowsing",
+        "parameters": [
+          {
+            "name": "assistantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated"
+          }
+        }
       }
     }
   }
