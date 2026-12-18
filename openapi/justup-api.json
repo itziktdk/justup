@@ -54,6 +54,60 @@
         }
       }
     },
+    "/v1/internal/ci/purge-synthetic-users": {
+      "post": {
+        "operationId": "ciPurgeSyntheticUsers",
+        "summary": "Queue deprovision for synthetic CI/E2E tenants (broker-authenticated)",
+        "parameters": [
+          {
+            "name": "X-JustUp-Broker-Secret",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "emails"
+                ],
+                "properties": {
+                  "emails": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "finalizeUsers": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Purge queued or synthetic users finalized"
+          },
+          "400": {
+            "description": "Invalid request or non-synthetic email rejected"
+          },
+          "401": {
+            "description": "Broker secret missing or invalid"
+          },
+          "503": {
+            "description": "Database not configured"
+          }
+        }
+      }
+    },
     "/v1/auth/signup": {
       "post": {
         "operationId": "authSignup",
