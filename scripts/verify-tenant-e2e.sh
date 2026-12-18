@@ -18,6 +18,11 @@ API_BASE_URL="${API_BASE_URL:?set internal API base URL (e.g. http://<ingress-fq
 ACA_CURL_RESOLVE="${ACA_CURL_RESOLVE:-}"
 TEST_EMAIL="${TEST_EMAIL:-e2e-$(date +%s)@justup.test}"
 TEST_PASSWORD="${TEST_PASSWORD:-E2e-Verify-$(openssl rand -hex 6)}"
+SCRIPT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+export CI_SYNTHETIC_EMAILS_FILE="${CI_SYNTHETIC_EMAILS_FILE:-${GITHUB_WORKSPACE:-$SCRIPT_ROOT}/.ci-synthetic-emails.txt}"
+if [ -x "$SCRIPT_ROOT/infra/scripts/ci-record-synthetic-email.sh" ]; then
+  "$SCRIPT_ROOT/infra/scripts/ci-record-synthetic-email.sh" "$TEST_EMAIL"
+fi
 HEBREW_PROMPT="${HEBREW_PROMPT:-שלום! ענה במשפט אחד בעברית מה השם שלך כעוזר בינה מלאכותית.}"
 AKS_RG="${AKS_RG:-rg-justup-prod}"
 AKS_NAME="${AKS_NAME:-aks-justup-prod-we}"

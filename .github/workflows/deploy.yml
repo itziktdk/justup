@@ -444,6 +444,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 20
+    env:
+      CI_SYNTHETIC_EMAILS_FILE: ${{ github.workspace }}/.ci-synthetic-emails.txt
     steps:
       - uses: actions/checkout@v4
       - uses: azure/login@v2
@@ -524,6 +526,13 @@ jobs:
           chmod +x infra/scripts/smoke-signup-apim.sh
           APIM_SUBSCRIPTION_KEY="$KEY" GATEWAY="$GATEWAY" bash infra/scripts/smoke-signup-apim.sh
           echo "Smoke tests passed."
+      - name: Cleanup synthetic CI tenants
+        if: always()
+        env:
+          GATEWAY: ${{ needs.deploy-apim.outputs.gateway_url }}
+        run: |
+          chmod +x infra/scripts/ci-cleanup-synthetic-tenants.sh
+          bash infra/scripts/ci-cleanup-synthetic-tenants.sh
 
   cleanup-legacy:
     needs: deploy-apim
@@ -622,11 +631,13 @@ jobs:
           path: swa-screenshots/*.png
 
   tenant-verify-aks:
-    needs: [deploy-container, deploy-aks-platform, smoke]
+    needs: [deploy-container, deploy-aks-platform, smoke, deploy-apim]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 45
+    env:
+      CI_SYNTHETIC_EMAILS_FILE: ${{ github.workspace }}/.ci-synthetic-emails.txt
     steps:
       - uses: actions/checkout@v4
       - uses: azure/login@v2
@@ -639,13 +650,22 @@ jobs:
           set -euo pipefail
           chmod +x infra/scripts/ci-verify-tenant-e2e.sh
           bash infra/scripts/ci-verify-tenant-e2e.sh
+      - name: Cleanup synthetic CI tenants
+        if: always()
+        env:
+          GATEWAY: ${{ needs.deploy-apim.outputs.gateway_url }}
+        run: |
+          chmod +x infra/scripts/ci-cleanup-synthetic-tenants.sh
+          bash infra/scripts/ci-cleanup-synthetic-tenants.sh
 
   product-e2e:
-    needs: [smoke-web, deploy-web]
+    needs: [smoke-web, deploy-web, deploy-apim]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 30
+    env:
+      CI_SYNTHETIC_EMAILS_FILE: ${{ github.workspace }}/.ci-synthetic-emails.txt
     steps:
       - uses: actions/checkout@v4
       - uses: azure/login@v2
@@ -673,3 +693,10 @@ jobs:
         with:
           name: product-e2e-screenshots
           path: /opt/cursor/artifacts/*.png
+      - name: Cleanup synthetic CI tenants
+        if: always()
+        env:
+          GATEWAY: ${{ needs.deploy-apim.outputs.gateway_url }}
+        run: |
+          chmod +x infra/scripts/ci-cleanup-synthetic-tenants.sh
+          bash infra/scripts/ci-cleanup-synthetic-tenants.sh

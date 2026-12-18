@@ -1,10 +1,12 @@
 import { test, expect } from '@playwright/test'
+import { recordSyntheticEmail } from './ci-synthetic-emails.js'
 
 const baseURL = process.env.SWA_URL ?? 'https://gray-sky-0a12e4203.4.azurestaticapps.net'
 
 test('S1 production signup session logout login', async ({ page }) => {
   test.setTimeout(900_000)
   const email = `s1+${Date.now()}@justup.ai.test`
+  recordSyntheticEmail(email)
   const password = 'TestPassw0rd!s1'
 
   await page.goto(`${baseURL}/#/signup`)

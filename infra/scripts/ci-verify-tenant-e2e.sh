@@ -31,6 +31,9 @@ echo "Internal API base: $API_BASE_URL (resolve $ACA_CURL_RESOLVE)"
 
 TEST_EMAIL="ci-tenant-$(date +%s)@justup.test"
 TEST_PASSWORD="${TEST_PASSWORD:-Ci-Tenant-$(openssl rand -hex 8)}"
+export CI_SYNTHETIC_EMAILS_FILE="${CI_SYNTHETIC_EMAILS_FILE:-${GITHUB_WORKSPACE:-$ROOT}/.ci-synthetic-emails.txt}"
+chmod +x "$ROOT/infra/scripts/ci-record-synthetic-email.sh"
+"$ROOT/infra/scripts/ci-record-synthetic-email.sh" "$TEST_EMAIL"
 
 REMOTE_CMD=$(cat <<EOF
 set -euo pipefail
