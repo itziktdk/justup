@@ -30,6 +30,11 @@ fi
 echo "Health dbConnected OK"
 
 EMAIL="smoke-signup+$(date +%s)@justup.ai.test"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+export CI_SYNTHETIC_EMAILS_FILE="${CI_SYNTHETIC_EMAILS_FILE:-${GITHUB_WORKSPACE:-$ROOT}/.ci-synthetic-emails.txt}"
+chmod +x "$ROOT/infra/scripts/ci-record-synthetic-email.sh"
+"$ROOT/infra/scripts/ci-record-synthetic-email.sh" "$EMAIL"
+
 BODY=$(printf '{"email":"%s","password":"TestPassw0rd!smoke","firstName":"Smoke"}' "$EMAIL")
 
 echo "APIM signup smoke (expect 201 JSON) email=$EMAIL"

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { recordSyntheticEmail } from './ci-synthetic-emails.js'
 
 const baseURL = process.env.SWA_URL ?? 'https://gray-sky-0a12e4203.4.azurestaticapps.net'
 const STORE_ARTIFACT_DIR = '/cursor/stores/self/artifacts'
@@ -40,6 +41,7 @@ async function tenantFromPage(page: import('@playwright/test').Page) {
 test.describe('production product E2E', () => {
   test('signup → assistant → Hebrew chat → relogin', async ({ page }) => {
     const email = `e2e+${Date.now()}@justup.ai.test`
+    recordSyntheticEmail(email)
     const password = 'TestPassw0rd!e2e'
     const userMsg = 'שלום, מה שלומך היום?'
 

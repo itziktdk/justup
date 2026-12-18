@@ -10,6 +10,7 @@ import { registerMessageRoutes } from './messages.js'
 import { registerTenantChatRoutes } from './tenant-chat.js'
 import { registerChannelRoutes } from './channels.js'
 import { registerPluginRoutes } from './plugins.js'
+import { registerCiCleanupRoutes } from './ci-cleanup.js'
 
 const API_VERSION = '1.0.0'
 const BUILD_SHA = process.env.GITHUB_SHA?.slice(0, 7) ?? 'local'
@@ -84,6 +85,7 @@ registerMessageRoutes(api)
 registerTenantChatRoutes(api)
 registerChannelRoutes(api)
 registerPluginRoutes(api)
+registerCiCleanupRoutes(api)
 
 api.post('/v1/chat', async (c) => {
   if (!openAiEndpoint) {
